@@ -22,6 +22,9 @@ Coque multi-programmes : **Upper Power Lab**, **Core Lab**, **Lower Lab** (Moss)
 - `schema.sql` · à exécuter dans Supabase
 - `tools/validate-cycle.js` · vérifie un fichier de cycle avant import
 - `tools/serve.py` · serveur local pour le test et l'e2e
+- `salle-data.js` · Salle 3D : thermostat, sources de séances, bol (logique pure, testée en Node)
+- `salle/` · Salle 3D : scène three.js chargée à la demande (`salle/vendor/` = three.js 0.186.1 embarqué)
+- `ASSETS.md` · provenance et licences des assets de la Salle
 
 ---
 
@@ -194,9 +197,26 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 (`python3 tools/serve.py 8741` et `chrome --headless=new --virtual-time-budget=30000
 --dump-dom http://localhost:8741/tests/e2e.html` → aucune ligne `E2E-FAIL`).
 
+## Salle (mode 3D)
+Carte « Salle » sur l'accueil → `#/salle`. three.js et la scène ne se chargent qu'à l'ouverture
+de la Salle (≈ 260 Ko compressés, mis en cache par le service worker ensuite : hors ligne).
+- **Thermostat de récupération** : saisis le score Athlytic du jour (0-100). Il règle la lumière,
+  les charges (100 / 90 / 80 %), les séries, la cible RPE et le tempo ; « Garder la séance prévue »
+  annule l'ajustement.
+- **Séance** : séance du jour de la Programmation (profil Moss), programmes des bibliothèques du
+  profil, ou exemples. Chaque série se valide ; « Terminer la séance » l'ajoute à l'historique.
+  Une séance de la Programmation se coche toujours dans « Ta semaine » : la Salle l'illustre.
+- **Bol de régularité** : 5 semaines de séances (journal des bibliothèques, Programmation, Salle).
+  Séance manquée = fissure, séance de rattrapage = fissure dorée.
+- **Données** : blob `salle` par profil (`perflab.p.<profil>.salle` = `{ v, ready, sessions, perWeek }`),
+  inclus dans l'export/import ; synchronisé dans `state` clé `salle` avec le compte de la
+  Programmation (profil Moss), local pour Souad. Aucune table à créer.
+- **Tests** : `node tests/salle-data.test.js && node tests/salle-kin.test.mjs`, puis
+  `node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"` (serveur `tools/serve.py 8741`).
+
 ## Offline & sync
 - Les données s'affichent immédiatement depuis le cache local.
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (`perflab-v1` → `v2`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v28`).

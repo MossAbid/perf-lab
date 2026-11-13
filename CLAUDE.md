@@ -5,6 +5,7 @@ PWA de suivi d'entraînement hébergée sur GitHub Pages : https://mossabid.gith
 Deux parties :
 - **Bibliothèques** (Upper, Core, Lower, Hyrox, Pull-Up Lab, Pré Haltéro) : deux profils, Moss et Souad, progression par RPE.
 - **Programmation** (profil Moss) : la programmation CrossFit sur mesure qui remplace WYS60 — cycles de 9 semaines, 4 séances par semaine en file ordonnée, charges calculées sur les max.
+- **Salle** (`#/salle`, les deux profils) : mode 3D — l'athlète exécute la séance du jour, thermostat de récupération (score Athlytic saisi à la main), bol kintsugi de régularité.
 
 ## Architecture (verrouillée, ne pas remettre en question sans discussion explicite)
 - Schéma JSON à deux profils (Moss / Souad), chaque profil porte ses propres séances, charges, historique.
@@ -17,7 +18,7 @@ Deux parties :
 - Offline-first : les bibliothèques restent en mode LOCAL ; **Supabase n'est activé que pour la Programmation** (clés `CYCLE_SUPABASE_*`). Activer `SUPABASE_URL` ferait du compte le seul profil et masquerait Souad.
 
 ## Fichiers clés
-- `index.html` : coque, scripts dans l'ordre `config.js → programs.js → progression.js → cycle.js → (CDN Supabase) → backend.js → cyclestore.js → cycle-ui.js → app.js` (`cycle-ui.js` avant `app.js` : `boot()` route dès le chargement)
+- `index.html` : coque, scripts dans l'ordre `config.js → programs.js → progression.js → cycle.js → (CDN Supabase) → backend.js → cyclestore.js → salle-data.js → cycle-ui.js → app.js` (`cycle-ui.js` avant `app.js` : `boot()` route dès le chargement)
 - `app.js` : moteur — routeur, rendu des bibliothèques, écran d'ajout, timer ; délègue les routes `#/cf…` à `CycleUI` ; titres saisis en capitales affichés en casse normale (`dcase`) ; le champ `accent` des programmes reste dans les données mais n'est plus affiché (DA Sumi : un seul accent, l'or)
 - `app.css` : design + animations (section `/* ===== Programmation ===== */`, classes `cf-`) ; DA « Sumi » : toutes les valeurs dans `:root` (couleurs, accents `--cf-accent`/`--lib-accent`, phases `--phase-*`, polices `--f-*`, graisses `--fw-*`, tailles `--fs-*`, espacements `--sp-*`/`--gutter`, arrondis `--r-*`) : pas de couleur, police, taille, espacement ni arrondi en dur (vérifié par `tests/tokens.test.js`) ; mode clair = bloc `:root[data-theme="light"]` qui redéfinit chaque couleur (contrastes des deux thèmes vérifiés), bascule par l'interrupteur en pied d'accueil, choix gardé dans `localStorage["perflab.theme"]` (réglage de l'appareil, hors des données des profils et de l'export) et posé avant le premier rendu par le script en tête d'`index.html` (sa couleur `#f6f5f1` = `--bg` clair)
 - `progression.js` : règle RPE, paliers, validation & migration du schéma (logique pure, testée en Node)
@@ -25,15 +26,19 @@ Deux parties :
 - `cyclestore.js` (`CycleStore`) : données de la Programmation, LOCAL ou CLOUD (tables `cycles`/`cycle_athletes`, blob `state` clé `cycle`), cache offline (`perflab.cf.cycle` = cycle actif, `perflab.cf.past` = anciens cycles, que `getCycles()` réunit pour Ton mois), file d'une opération
 - `cycle-ui.js` (`CycleUI`) : écrans Ta semaine, Ton mois, Ton programme, Tes stats, Séance, Fiches mouvement, Tes max, Importer un cycle, connexion
 - `backend.js` : couche local/cloud des bibliothèques — profils, auth, sync, cache offline, file d'attente
+- `salle-data.js` (`PLSalle`, `PLSalleStore`) : logique pure de la Salle — zones du thermostat (charges, séries, RPE, tempo), sources de séances (Programmation, bibliothèques, exemples `DEMO`), correspondance exercice → mouvement 3D (nom, puis clé `anim`, sinon `idle`), bol, fusion ; blob `perflab.p.<pid>.salle` = `{ v, ready, sessions, perWeek }`, synchronisé dans `state` clé `salle` pour Moss seulement (compte de la Programmation), local pour Souad
+- `salle/` : module ES chargé à la demande par `app.js` (`import()`), jamais au démarrage — `salle.js` (`mount(root, ctx)` → `{ ready, unmount, debug }`, boucle, caméra, interface), `kin.js` (cinématique pure : IK, `MOTIONS`, `clearances`, `comZ`, testée en Node), `athlete.js` (humanoïde skinné généré en code), `room.js` (pièce, équipement, lumières, tableau blanc), `gear.js` (barre, disques, bol, particules), `textures.js` (cartes PBR en canvas), `audio.js` (Web Audio), `salle.css` (classes `sl-`) ; `salle/vendor/` : three.js 0.186.1 embarqué (minifié, imports relatifs, licence MIT) — ne pas le remplacer par un CDN
 - `programs.js` : programmes par défaut (semés à la première utilisation), champ `assign` pour le routage par profil
 - `config.js` : clés Supabase (vide = mode LOCAL), `SUPABASE_*` pour les bibliothèques, `CYCLE_SUPABASE_*` pour la Programmation
 - `schema.sql` : schéma Postgres à coller dans Supabase
 - `sw.js` : service worker, cache `perflab-vX` (bump manuel après modif de la coque)
-- `tools/validate-cycle.js` : vérifie un fichier de cycle ; `tools/serve.py` : serveur local (test + e2e) ; `tools/icon.html` : source de l'icône « Le trait » (commande de rendu des PNG en tête du fichier)
+- `tools/validate-cycle.js` : vérifie un fichier de cycle ; `tools/e2e-run.mjs` : lance une page de test dans Chrome headless en temps réel ; `tools/salle-*.html` : planches de capture et de mesure de la Salle (`salle-shot.html?ex=pfs&t=.4…`, `salle-perf.html`) ; `tools/serve.py` : serveur local (test + e2e) ; `tools/icon.html` : source de l'icône « Le trait » (commande de rendu des PNG en tête du fichier)
 - `manifest.webmanifest`, `icons/` : métadonnées PWA
 - `fonts/` : Zen Kaku Gothic New hébergée avec l'app (graisses 300/400/500/700, woff2 latin + latin étendu de Google Fonts, licence OFL) ; déclarées en tête de `app.css`, pré-cachées dans `SHELL`
 - `tests/progression.test.js`, `tests/backend.test.js`, `tests/cycle.test.js`, `tests/cyclestore.test.js`, `tests/sw.test.js`, `tests/tokens.test.js` : tests Node ; `tests/fixtures/cycle-sample.js` : cycle d'exemple
-- `tests/e2e.html` : harnais e2e navigateur
+- `tests/salle-data.test.js`, `tests/salle-kin.test.mjs` : tests Node de la Salle (le second est un module ES)
+- `tests/e2e.html` : harnais e2e navigateur ; `tests/e2e-salle.html` : parcours de la Salle (accueil → montage → thermostat → séries → bol → sortie, aucune erreur console)
+- `ASSETS.md` : provenance et licences des assets de la Salle
 
 L'app réelle est une SPA unique (`index.html` + `app.js`), pas un multi-pages.
 
@@ -49,10 +54,11 @@ L'app réelle est une SPA unique (`index.html` + `app.js`), pas un multi-pages.
 - Pas de build : les fichiers sont directement déployables.
 - **Déploiement** : `git push` sur `main` de `github.com/mossabid/perf-lab` → GitHub Pages. Uniquement avec l'accord de Moss.
 - **Test local** : `python3 tools/serve.py 8000` puis `http://localhost:8000`.
-- **Tests unitaires** : `node tests/progression.test.js && node tests/backend.test.js && node tests/cycle.test.js && node tests/cyclestore.test.js && node tests/sw.test.js && node tests/tokens.test.js`.
+- **Tests unitaires** : `node tests/progression.test.js && node tests/backend.test.js && node tests/cycle.test.js && node tests/cyclestore.test.js && node tests/sw.test.js && node tests/tokens.test.js && node tests/salle-data.test.js && node tests/salle-kin.test.mjs`.
 - **Tests e2e** : `python3 tools/serve.py 8741` à la racine, puis `chrome --headless=new --virtual-time-budget=30000 --dump-dom "http://localhost:8741/tests/e2e.html"` → aucune ligne `E2E-FAIL` dans `#results`. (Avec `python3 -m http.server`, la file de 5 connexions fait échouer des scripts au hasard.)
+- **e2e de la Salle** : même serveur, puis `node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"` (ajouter `1280 800` pour le desktop). Pas `--virtual-time-budget` : le temps virtuel n'attend pas `requestAnimationFrame` et la page s'arrête au montage. Mesures : `VERBOSE=1 DPR=3 node tools/e2e-run.mjs "http://localhost:8741/tools/salle-perf.html" 390 844`.
 - **Vérifier un cycle** : `node tools/validate-cycle.js content/cycle-1.json`.
-- Après une modification de la coque (`index.html`, `app.css`, `app.js`, `backend.js`, `config.js`, `programs.js`, `progression.js`, `cycle.js`, `cyclestore.js`, `cycle-ui.js`, icônes), incrémenter la constante `CACHE` dans `sw.js` (actuellement `perflab-v26`) **et** ajouter tout nouveau fichier au tableau `SHELL`.
+- Après une modification de la coque (`index.html`, `app.css`, `app.js`, `backend.js`, `config.js`, `programs.js`, `progression.js`, `cycle.js`, `cyclestore.js`, `cycle-ui.js`, icônes), incrémenter la constante `CACHE` dans `sw.js` (actuellement `perflab-v28`) **et** ajouter tout nouveau fichier au tableau `SHELL`.
 
 ## Schéma des données
 Aucun fichier `.json` de schéma dans le dépôt :
@@ -62,11 +68,12 @@ Aucun fichier `.json` de schéma dans le dépôt :
 
 ## Conventions
 - Toute nouvelle fonctionnalité respecte le schéma à deux profils existant, pas de refonte de structure sans validation.
-- Tout nouvel état persistant est ajouté à `exportAll` / `importProfilesDoc` (`backend.js`) **et** à `mergeProfilesDoc` (`progression.js`), en gardant l'ancien format tolérant : une clé absente d'un backup n'écrase jamais les données existantes. (Clés actuelles : `programs`, `progress`, `weeks`, `progression`, `log`, `micro` — héritée, `cycle`.)
+- Tout nouvel état persistant est ajouté à `exportAll` / `importProfilesDoc` (`backend.js`) **et** à `mergeProfilesDoc` (`progression.js`), en gardant l'ancien format tolérant : une clé absente d'un backup n'écrase jamais les données existantes. (Clés actuelles : `programs`, `progress`, `weeks`, `progression`, `log`, `micro` — héritée, `cycle`, `salle`.)
 - La règle RPE ci-dessus est la source de vérité des bibliothèques ; ne pas la réinterpréter ni l'assouplir silencieusement, et ne pas l'introduire dans la Programmation.
 - Programmation : séance ≤ 60 min hors blocs facultatifs ; metcons en deux niveaux RX et INT seulement ; pas de double unders ; contenu 100 % original (s'inspirer des principes de WYS, HWPO… jamais de copie de séances, noms ou vidéos).
 - **Le contenu des cycles n'est jamais commité** (dépôt public) : dossier `content/` ignoré par git ; le contenu vit dans Supabase et le cache local.
 - Prioriser la simplicité offline-first (PWA).
+- Salle : tout est généré en code (géométrie, textures, sons) ; tout nouvel asset embarqué est noté dans `ASSETS.md` avec sa licence. Un mouvement 3D modifié doit garder `tests/salle-kin.test.mjs` vert (mains sur la barre, pas d'interpénétration, barre au-dessus du milieu du pied, bras verrouillés). Un fichier ajouté sous `salle/` va dans `SHELL` de `sw.js`.
 
 ## Notes
 Le cahier des charges de la Programmation est un Claude Doc privé de Moss ; le plan d'implémentation v1 est dans `docs/superpowers/plans/` (local, non commité). Prochaines étapes prévues : passe esthétique, préparation multi-athlètes.

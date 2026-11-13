@@ -155,7 +155,6 @@ export function createParticles(scene, nDust, beam) {
   const N = nDust, dg = new T.BufferGeometry(), dp = new Float32Array(N * 3), dv = new Float32Array(N);
   /* la poussière vit dans le faisceau de la fenêtre : origine + deux côtés + direction du soleil */
   const place = i => { const a = Math.random(), b = Math.random(), t = Math.random();
-    dp[i * 3] = beam.o[0] + beam.d[0] * t; dp[i * 3 + 1] = beam.o[1] + beam.v[1] * b + beam.d[1] * t * (beam.o[1] + beam.v[1] * b) / -beam.d[1] / 1; dp[i * 3 + 2] = beam.o[2] + beam.u[2] * a + beam.d[2] * t;
     const y0 = beam.o[1] + beam.v[1] * b, L = y0 / -beam.d[1] * t; dp[i * 3] = beam.o[0] + beam.d[0] * L; dp[i * 3 + 1] = y0 + beam.d[1] * L; dp[i * 3 + 2] = beam.o[2] + beam.u[2] * a + beam.d[2] * L; };
   for (let i = 0; i < N; i++) { place(i); dv[i] = .01 + Math.random() * .03; }
   dg.setAttribute("position", new T.BufferAttribute(dp, 3));
