@@ -455,6 +455,24 @@ div.cf-bh{cursor:default}
 .cf-mvl{font-size:var(--fs-2xs);letter-spacing:var(--ls-label);color:var(--muted);margin-right:var(--sp-0)}
 .cf-moves a,.cf-flink{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-4);border:1px solid var(--line);border-radius:var(--r-chip);background:var(--panel2);color:var(--ink);font-size:var(--fs-sm);text-decoration:none}
 .cf-flink{align-self:flex-start;color:var(--accent);border-color:rgba(var(--cf-accent-rgb),.45)}
+.cf-links{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+.cf-3d{background:rgba(var(--cf-accent-rgb),.14)}
+/* récupération du jour (Ta semaine) : une info, jamais un réglage des charges */
+.cf-ready{margin-top:var(--sp-5);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-panel);background:var(--panel)}
+.cf-rrow{display:flex;align-items:center;gap:var(--sp-3)}
+.cf-rrow .cf-lab{flex:1}
+.cf-rv{font-size:var(--fs-xl);font-weight:var(--fw-num);font-variant-numeric:tabular-nums}
+.cf-rv.none{font-size:var(--fs-sm);color:var(--muted)}
+.cf-redit{display:flex;align-items:center;gap:var(--sp-3);margin-top:var(--sp-3)}
+.cf-redit input{flex:1;min-height:44px;accent-color:var(--cf-accent)}
+.cf-redit output{min-width:2.5em;text-align:right;font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
+.cf-rtip{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);color:var(--muted)}
+/* bol de régularité en anneau (le bol 3D est dans la Salle) */
+.cf-bowl{display:flex;align-items:center;gap:var(--sp-4);margin-top:var(--sp-6);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-panel);color:var(--ink);text-decoration:none}
+.cf-bowl svg{flex:none;width:52px;height:52px}
+.cf-bowl path{fill:none;stroke-width:6;stroke-linecap:butt}
+.cf-bowl .s-d{stroke:var(--ink)} .cf-bowl .s-g{stroke:var(--cf-accent)} .cf-bowl .s-x{stroke:var(--muted);stroke-dasharray:1.5 1.5} .cf-bowl .s-p{stroke:var(--line)}
+.cf-bowl .cf-st{display:grid;gap:var(--sp-0)}
 .cf-fmax{margin-top:var(--sp-4);font-size:var(--fs-base);color:var(--muted)}
 .cf-fmax b{color:var(--ink)}
 .cf-fmax a{color:var(--accent)}

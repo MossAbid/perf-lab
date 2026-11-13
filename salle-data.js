@@ -1,8 +1,10 @@
 /* ======================= PERF LAB — SALLE : DONNÉES =======================
    Logique pure du mode « Salle » (testée en Node : tests/salle-data.test.js) :
-   - thermostat de récupération : zones, charges, séries, RPE cible ;
+   - thermostat de récupération : zones, charges, séries, RPE cible (exemples seulement : un exercice
+     `fixed`, celui de la Programmation, garde toujours ses charges et ses séries écrites) ;
    - correspondance exercice → mouvement 3D (nom d'abord, clé d'animation ensuite, repli « idle ») ;
-   - blob `salle` par profil : score de récupération par jour, séances terminées dans la Salle ;
+   - séances de la Programmation → séries exactes, une par ligne de l'échelle (72,5 → 85 → 4 × 95) ;
+   - blob `salle` par profil : score de récupération par jour (anciennes séances de la Salle conservées) ;
    - bol kintsugi : un segment par séance prévue sur 5 semaines, calculé depuis l'historique réel.
    PLSalleStore (en bas) : stockage local par profil + synchronisation Supabase (table `state`,
    clé `salle`) pour le compte de la Programmation.
@@ -17,12 +19,30 @@
     vert: { name: "Pleine charge", f: 1, rpe: 0, sets: 0, tempo: 1, text: "Tout est au vert. La séance reste telle que programmée." }
   };
   const zoneKey = v => v >= 67 ? "vert" : v >= 34 ? "jaune" : "rouge";
+  /* Programmation : le score n'ajuste jamais les charges (max × %), il suggère seulement */
+  const CF_TIP = {
+    rouge: "Récupération basse : les charges restent celles du programme. Envisage la version INT du metcon et saute l'accessoire si besoin.",
+    jaune: "Récupération moyenne : charges du programme, garde de la marge sur les dernières séries.",
+    vert: "Bonne récupération : séance telle que programmée."
+  };
+  const cfTip = v => CF_TIP[zoneKey(v)];
   const adj = (ready, override) => override ? ZONES.vert : ZONES[zoneKey(ready)];
   const round25 = x => Math.round(x / 2.5) * 2.5;
-  const setsFor = (ex, z) => Math.max(ex.sets > 1 ? 2 : 1, ex.sets + z.sets);
-  const loadFor = (ex, z) => ex.kg ? Math.max(20, round25(ex.kg * z.f)) : null;
-  const plateFor = (ex, z) => { if (!ex.plate) return null; const w = ex.plate * z.f; return [10, 15, 20, 25].reduce((b, p) => Math.abs(p - w) < Math.abs(b - w) ? p : b, 10); };
-  const rpeFor = (ex, z) => Math.max(5, (ex.rpe || 8) + z.rpe);
+  const zoneOf = (ex, z) => ex.fixed ? ZONES.vert : z;
+  const setsFor = (ex, z) => ex.series ? ex.series.length : Math.max(ex.sets > 1 ? 2 : 1, ex.sets + zoneOf(ex, z).sets);
+  const loadFor = (ex, z) => ex.kg ? (ex.fixed ? ex.kg : Math.max(20, round25(ex.kg * z.f))) : null;
+  const plateFor = (ex, z) => { if (!ex.plate) return null; const w = ex.plate * zoneOf(ex, z).f; return [10, 15, 20, 25].reduce((b, p) => Math.abs(p - w) < Math.abs(b - w) ? p : b, 10); };
+  const rpeFor = (ex, z) => Math.max(5, (ex.rpe || 8) + zoneOf(ex, z).rpe);
+  /* séries une à une : { reps, kg, pct } (l'échelle écrite pour la Programmation, sinon n séries identiques) */
+  const seriesFor = (ex, z) => ex.series ? ex.series.map(x => ({ ...x }))
+    : Array.from({ length: setsFor(ex, z) }, () => ({ reps: ex.reps, kg: loadFor(ex, z), pct: null }));
+  /* « 2 min », « 90 s », « 2-3 min », « 1 min 30 » → secondes (premier nombre), sinon null */
+  function restSeconds(txt) {
+    const t = String(txt || "").toLowerCase().replace(",", "."), m = t.match(/(\d+(?:\.\d+)?)\s*(?:-\s*\d+(?:\.\d+)?\s*)?(min|mn|'|s|sec)?(?:\s*(\d+)\s*(?:s|sec)?)?/);
+    if (!m) return null; const n = +m[1], u = m[2] || (/min/.test(t) ? "min" : "s");
+    const sec = /^(min|mn|')$/.test(u) ? n * 60 + (+m[3] || 0) : n;
+    return sec > 0 && sec <= 900 ? Math.round(sec) : null;
+  }
 
   /* ---------- exercice → mouvement 3D ---------- */
   const plain = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -86,6 +106,28 @@
       })).filter(s => s.ex.length)
     })).filter(p => p.sessions.length);
   }
+  /* bloc de force de la Programmation → exercice de la Salle, séries exactes (une par répétition de ligne) */
+  function strengthEx(C, cycle, athlete, b, i) {
+    const lines = C.strengthLines(cycle, (athlete && athlete.maxes) || {}, b), name = ((cycle.lifts || {})[b.lift] || {}).name || b.title;
+    const series = [];
+    lines.forEach(l => { const n = Math.max(1, Math.min(20, parseInt(l.sets, 10) || 1)); for (let k = 0; k < n; k++) series.push({ reps: String(l.reps || ""), kg: l.kg == null ? null : l.kg, pct: l.pct == null ? null : String(l.pct) }); });
+    if (!series.length) series.push({ reps: "", kg: null, pct: null });
+    const top = series.reduce((a, x) => (x.kg || 0) >= (a.kg || 0) ? x : a, series[0]);
+    return { id: "b" + i, name, sets: series.length, reps: top.reps, kg: top.kg, series, rest: b.rest || "", rpe: 8,
+      motion: LIFT_MOTION[b.lift] || motionFor(name), free: top.kg == null, fixed: true, lift: b.lift };
+  }
+  const ladder = ex => {   // « 1×5 72,5 · 1×3 85 · 4×3 95 kg » : lignes regroupées pour le tableau
+    const g = []; ex.series.forEach(x => { const l = g[g.length - 1]; if (l && l.reps === x.reps && l.kg === x.kg) l.n++; else g.push({ n: 1, reps: x.reps, kg: x.kg }); });
+    return g.map(l => l.n + "×" + l.reps + (l.kg ? " " + String(l.kg).replace(".", ",") : "")).join(" · ") + (g.some(l => l.kg) ? " kg" : "");
+  };
+  function sessionSource(C, cycle, athlete, s, weekIndex) {
+    const ex = [], board = [];
+    (s.blocks || []).forEach((b, i) => {
+      if (b.kind === "strength" && b.lift) { const e = strengthEx(C, cycle, athlete, b, i); ex.push(e); board.push({ t: e.name, s: ladder(e).slice(0, 44), ex: e.id }); }
+      else board.push({ t: b.title || b.kind, s: b.minutes ? b.minutes + " min" : "" });
+    });
+    return { id: s.id, name: s.title, ex, board, week: weekIndex + 1 };
+  }
   /* prochaine séance de la Programmation → source « Du jour » (blocs de force animés, le reste sur le tableau) */
   function cycleSource(C, cycle, athlete, todayISO) {
     if (!C || !cycle) return null;
@@ -93,16 +135,19 @@
     try { v = C.weekView(cycle, log, todayISO); } catch (e) { return null; }
     if (!v.nextId) return null;
     const s = v.week.sessions.find(x => x.id === v.nextId); if (!s) return null;
-    const ex = [], board = [];
-    (s.blocks || []).forEach((b, i) => {
-      if (b.kind === "strength" && b.lift) {
-        const lines = C.strengthLines(cycle, athlete.maxes, b), top = lines.reduce((a, l) => (l.kg || 0) >= (a.kg || 0) ? l : a, lines[0] || {});
-        const sets = lines.reduce((a, l) => a + (+l.sets || 0), 0) || 3, name = ((cycle.lifts || {})[b.lift] || {}).name || b.title;
-        ex.push({ id: "b" + i, name, sets, reps: String(top.reps || ""), kg: top.kg || null, rpe: 8, motion: LIFT_MOTION[b.lift] || motionFor(name), free: !top.kg, fixed: true });
-        board.push({ t: name, s: lines.map(l => l.sets + " × " + l.reps + (l.kg ? " · " + String(l.kg).replace(".", ",") + " kg" : "")).join("  ").slice(0, 34), ex: "b" + i });
-      } else board.push({ t: b.title || b.kind, s: b.minutes ? b.minutes + " min" : "" });
-    });
-    return { id: "cycle", name: "Du jour", cycle: true, sessions: [{ id: s.id, name: s.title, ex, board, week: v.weekIndex + 1 }] };
+    return { id: "cycle", name: "Du jour", cycle: true, sessions: [sessionSource(C, cycle, athlete, s, v.weekIndex)] };
+  }
+  /* un bloc de force précis, ouvert depuis la séance de « Ta semaine » : la Salle le suit série par série */
+  function blockSource(C, cycle, athlete, sid, i) {
+    if (!C || !cycle || !Array.isArray(cycle.weeks)) return null;
+    for (let wi = 0; wi < cycle.weeks.length; wi++) {
+      const w = cycle.weeks[wi], s = (w.sessions || []).concat(w.bonus ? [w.bonus] : []).find(x => x.id === sid);
+      if (!s) continue; const b = (s.blocks || [])[i];
+      if (!b || b.kind !== "strength" || !b.lift) return null;
+      const src = sessionSource(C, cycle, athlete, s, wi), ex = src.ex.find(e => e.id === "b" + i);
+      return { id: "block", name: s.title, cycle: true, block: { sid, i, title: b.title, rest: b.rest || "" }, sessions: [{ ...src, ex: [ex] }] };
+    }
+    return null;
   }
 
   /* ---------- dates ---------- */
@@ -168,7 +213,7 @@
     return { slots, weeks, held: slots.filter(s => s === "d" || s === "g").length, cracks: slots.filter(s => s === "x").length, cur: { done: curDone, n: curN } };
   }
 
-  const API = { ZONES, zoneKey, adj, round25, setsFor, loadFor, plateFor, rpeFor, motionFor, DEMO, librarySources, cycleSource, lastLoad,
+  const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, lastLoad,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLSalle = API;

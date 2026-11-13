@@ -65,5 +65,20 @@ Chrome headless sur Mac M1, `tools/salle-perf.html` :
 - Profil Moss connecté : score et séance présents dans `state` clé `salle` après une séance.
 - Mise à jour depuis la v27 installée : la nouvelle coque arrive sans réinstaller.
 
+## Révision après le premier test iPhone (13/11)
+Constat de Moss : très propre, mais inadapté pour suivre sa séance par rapport à « Ta semaine ». Le diagnostic a confirmé :
+- **erreur de données** : la Salle résumait le bloc de force en « 6 × 3 à 95 kg » au lieu de l'échelle écrite (1 × 5 à 72,5, 1 × 3 à 85, 4 × 3 à 95) ;
+- **règle de la Programmation enfreinte** : le thermostat baissait les charges de la Programmation (−10 / −20 %) ;
+- **double saisie** : « Terminer la séance » ne cochait rien dans « Ta semaine ».
+
+Choix validés par Moss : « Ta semaine » pilote, la récupération reste une information avec une suggestion, tout dans la même passe. Livré :
+- bouton « Suivre en 3D » sur chaque bloc de force de la séance → mode bloc (`#/salle/b/<séance>/<bloc>`) : séries exactes une à une, charge de la série en cours sur la barre, repos du bloc en compte à rebours, annulation, reprise après interruption ; la dernière série coche le bloc dans le journal du cycle, et rien n'est noté ailleurs ;
+- récupération du jour saisie en tête de « Ta semaine », jamais appliquée aux charges de la Programmation ;
+- anneau de régularité (5 semaines) en bas de « Ta semaine », qui ouvre le bol 3D (`#/salle/bol`) ;
+- vitrine `#/salle` : séance du jour à regarder et exemples, plus rien à cocher ; les programmes des bibliothèques n'y figurent plus ;
+- cache v29. Tests : `salle-data` 18/18, `e2e-salle` 53/53 (téléphone et desktop), non-régression verte.
+
+Pas encore fait : un lien « Suivre en 3D » pour les exercices des bibliothèques (ils se suivent dans leur propre écran, avec le RPE).
+
 ## Prochaine action proposée
 Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.

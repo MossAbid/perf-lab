@@ -1,6 +1,11 @@
 /* ======================= PERF LAB — SALLE (mode 3D) =======================
    Module chargé à la demande par app.js (route #/salle) : mount(root, ctx) → { unmount }.
-   ctx : { profile, sources, getSalle, saveSalle, syncSalle, history, toast }
+   ctx : { profile, sources, getSalle, saveSalle, syncSalle, history, back?, block? }
+   Deux modes :
+   - vitrine (#/salle) : récupération, mouvements à regarder, bol ; on n'y coche rien ;
+   - bloc (#/salle/b/<séance>/<bloc>, ouvert depuis « Ta semaine ») : un bloc de force suivi série par
+     série, à la charge écrite ; la dernière série coche le bloc dans la séance (ctx.block.onDone).
+     « Ta semaine » reste le seul journal.
    Les données et les règles (thermostat, bol, correspondance des mouvements) viennent de
    salle-data.js (window.PLSalle) ; ici : rendu, caméra, animation, interface.
    ========================================================================== */
@@ -17,6 +22,9 @@ const D = window.PLSalle;
 const UI_KEY = "perflab.salle.ui";   // réglages de l'appareil (hors profils, jamais exporté)
 const QUALITIES = ["high", "mid", "low"], QLABEL = { high: "élevé", mid: "moyen", low: "léger" };
 const fmt = n => String(n).replace(".", ",");
+/* « 1×5 72,5 · 1×3 85 · 4×3 95 kg » : l'échelle écrite d'un bloc de la Programmation */
+const ladderText = e => { const g = []; e.series.forEach(x => { const l = g[g.length - 1]; if (l && l.reps === x.reps && l.kg === x.kg) l.n++; else g.push({ n: 1, reps: x.reps, kg: x.kg }); });
+  return g.map(l => l.n + "×" + l.reps + (l.kg ? " " + fmt(l.kg) : "")).join(" · ") + (g.some(l => l.kg) ? " kg" : ""); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const raf = () => new Promise(r => requestAnimationFrame(r));
 const ICON = {
@@ -46,7 +54,7 @@ async function run(root, ctx, h) {
   <div class="sl-stage"><canvas class="sl-gl" tabindex="0" aria-label="Salle d'entraînement en 3D. Fais glisser pour tourner autour, pince pour zoomer. Au clavier : flèches pour tourner, plus et moins pour zoomer, zéro pour recentrer."></canvas></div>
   <header class="sl-hud">
     <div class="sl-left">
-      <a class="sl-icon sl-glass" href="#/" aria-label="Retour à l'accueil">${svg("back")}</a>
+      <a class="sl-icon sl-glass" href="${esc(ctx.back || "#/")}" aria-label="${ctx.block ? "Retour à la séance" : "Retour à l'accueil"}">${svg("back")}</a>
       <div class="sl-exhud sl-glass" aria-live="polite"><p class="sl-exname"></p><p class="sl-exload"></p><p class="sl-exmeta"></p></div>
     </div>
     <div class="sl-tools">
@@ -58,7 +66,7 @@ async function run(root, ctx, h) {
   <aside class="sl-sheet sl-glass away" aria-label="Commandes">
     <div class="sl-seg" role="tablist">
       <button role="tab" data-pane="recup" aria-selected="true">Récupération</button>
-      <button role="tab" data-pane="seance" aria-selected="false">Séance</button>
+      <button role="tab" data-pane="seance" aria-selected="false">Mouvements</button>
       <button role="tab" data-pane="bol" aria-selected="false">Régularité</button>
     </div>
     <section class="sl-pane" data-p="recup">
@@ -73,14 +81,18 @@ async function run(root, ctx, h) {
       <button class="sl-ghost" data-act="quality"></button>
     </section>
     <section class="sl-pane" data-p="seance" hidden>
-      <div class="sl-row" role="radiogroup" aria-label="Programme" data-el="progs"></div>
-      <div class="sl-row" role="radiogroup" aria-label="Séance" data-el="sess"></div>
-      <div class="sl-row" aria-label="Exercices" data-el="exs"></div>
-      <div class="sl-sets" data-el="sets"></div>
-      <button class="sl-primary" data-act="validate"></button>
-      <div class="sl-rpe" data-el="rpe" hidden></div>
-      <button class="sl-ghost" data-act="finish" disabled>Terminer la séance</button>
+      <div class="sl-row" role="radiogroup" aria-label="Séance" data-el="progs"></div>
+      <div class="sl-row" aria-label="Mouvements" data-el="exs"></div>
       <p class="sl-note" data-el="snote"></p>
+    </section>
+    <section class="sl-pane" data-p="bloc" hidden>
+      <ol class="sl-series" data-el="series" aria-label="Séries du bloc"></ol>
+      <p class="sl-note" data-el="bnote"></p>
+      <div class="sl-bact">
+        <p class="sl-rest" data-el="rest" aria-live="polite"></p>
+        <button class="sl-primary" data-act="serie"></button>
+        <button class="sl-ghost" data-act="undo" disabled>Annuler la dernière série</button>
+      </div>
     </section>
     <section class="sl-pane" data-p="bol" hidden>
       <div class="sl-readout"><span class="sl-big" data-el="held"></span><span class="sl-label" data-el="heldlabel"></span></div>
@@ -107,13 +119,22 @@ async function run(root, ctx, h) {
   const sources = (ctx.sources || []).concat(D.DEMO);
   let salle = ctx.getSalle();
   const r0 = D.readyFor(salle, today);
-  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: "recup", board: false, done: {}, rpe: {}, restUntil: 0 };
-  let src = sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
+  const BLK = !!ctx.block;
+  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : ctx.pane || "recup", board: false, restUntil: 0, restLeft: -1 };
+  /* la séance du jour d'abord, sinon le dernier exemple regardé */
+  let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
+  if (BLK) { src = sources[0]; ses = src.sessions[0]; ex = ses.ex[0]; }
   const zone = () => D.adj(state.ready, state.override);
-  const key = e => src.id + "|" + ses.id + "|" + e.id, doneOf = e => Math.min(state.done[key(e)] || 0, D.setsFor(e, zone()));
+  /* mode bloc : séries faites, gardées sur l'appareil pour la journée (une interruption ne fait rien perdre) */
+  const blkKey = BLK ? ctx.block.key + "|" + today : null, series = BLK ? D.seriesFor(ex, zone()) : [];
+  const blk = { n: BLK && ui.blk && ui.blk.k === blkKey ? Math.min(ui.blk.n || 0, series.length) : 0 };
+  const saveBlk = () => { ui.blk = { k: blkKey, n: blk.n }; saveUI(); };
+  const restSec = BLK ? D.restSeconds(src.block.rest) : null;
+  const doneOf = e => BLK && e === ex ? blk.n : 0;
+  const curSerie = () => series[Math.min(blk.n, series.length - 1)] || {};
   const info = e => MOTION_INFO[e.motion] || MOTION_INFO.idle;
   const usesBar = m => ["sbalance", "ohs", "pfs", "bsq", "pull", "press", "row", "curl"].includes(m);
-  const barKg = e => usesBar(e.motion) ? (e.kg ? D.loadFor(e, zone()) : 40) : null;
+  const barKg = e => usesBar(e.motion) ? (BLK && curSerie().kg ? curSerie().kg : e.kg ? D.loadFor(e, zone()) : 40) : null;
   /* en quittant : le score saisi juste avant de sortir est gardé */
   bag.push(() => { if (state.readyToday) { const cur = D.readyFor(salle, today); if (!cur.today || cur.v !== state.ready) ctx.saveSalle(D.setReady(salle, today, state.ready)); } });
 
@@ -167,7 +188,7 @@ async function run(root, ctx, h) {
   }
   function refreshBoard() {
     const z = zone(), d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-    const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: e ? doneOf(e) >= D.setsFor(e, z) : false, cur: e ? e === ex : false }; })
+    const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: e ? BLK && e === ex && blk.n >= series.length : false, cur: e ? e === ex : false }; })
       : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: doneOf(e) >= n, cur: e === ex }; });
     room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: src.name + (ses.name && ses.name !== src.name ? " · " + ses.name : "") + (ses.week ? " · semaine " + ses.week : ""), lines,
       foot: (state.readyToday ? "Récupération " + state.ready + " · " : "Récupération à saisir · ") + (state.override ? "séance prévue conservée" : z.name.toLowerCase()) });
@@ -180,7 +201,7 @@ async function run(root, ctx, h) {
   const viewStation = () => state.board ? "board" : state.pane === "bol" ? "bowl" : stationOf();
   function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]); }
   let exT = 0, popT = 1, curMotion = ex.motion, resting = false, frozen = null;
-  const intro = { t: reduce ? 1 : 0, start: null };
+  const intro = { t: reduce || BLK ? 1 : 0, start: null };   // en plein entraînement, pas d'intro
   function updateLoads(silent) {
     const kg = barKg(ex); if (kg) barbell.setLoad(kg, silent); else if (barbell.load == null) barbell.setLoad(60, true);
     const pk = D.plateFor(ex, zone());
@@ -230,6 +251,7 @@ async function run(root, ctx, h) {
     if (intro.start === null) intro.start = now;
     if (intro.t < 1) { intro.t = Math.min(1, (now - intro.start) / 3000); if (intro.t > .62) $(".sl-intro").classList.add("gone"); if (intro.t >= 1) introDone(); }
     const z = zone(), rest = now < state.restUntil;
+    if (BLK) tickRest(now);
     if (rest !== resting) { resting = rest; athlete.crossfade(.6); exT = 0; }
     const motion = rest ? "idle" : ex.motion;
     if (motion !== curMotion) curMotion = motion;
@@ -320,10 +342,17 @@ async function run(root, ctx, h) {
   function renderHUD() {
     const z = zone(), kg = D.loadFor(ex, z), pk = D.plateFor(ex, z), L = $(".sl-exload");
     $(".sl-exname").textContent = ex.name;
+    if (BLK) {
+      const c = curSerie(), fin = blk.n >= series.length;
+      L.textContent = c.kg ? fmt(c.kg) + " kg" : "Charge libre";
+      $(".sl-exmeta").textContent = fin ? "Bloc fait : " + series.length + " séries" : state.restLeft >= 0 ? "Repos " + clock(state.restLeft) + " · ensuite série " + (blk.n + 1)
+        : "Série " + (blk.n + 1) + " sur " + series.length + " · " + c.reps + " reps" + (c.pct ? " · " + fmt(c.pct) + " %" : "");
+      return;
+    }
     if (kg) L.innerHTML = (kg !== ex.kg ? "<s>" + fmt(ex.kg) + "</s>" : "") + fmt(kg) + " kg";
     else if (pk) L.innerHTML = (pk !== ex.plate ? "<s>" + ex.plate + "</s>" : "") + "Disque de " + pk + " kg";
     else L.textContent = ex.free ? "Charge libre" : "Poids du corps";
-    $(".sl-exmeta").textContent = D.setsFor(ex, z) + " × " + ex.reps + (ex.fixed ? "" : ", RPE cible " + D.rpeFor(ex, z)) + (ex.motion === "idle" ? " · sans animation 3D" : "");
+    $(".sl-exmeta").textContent = (ex.series ? ladderText(ex) : D.setsFor(ex, z) + " × " + ex.reps + ", RPE cible " + D.rpeFor(ex, z)) + (ex.motion === "idle" ? " · sans animation 3D" : "");
     $(".sl-exhud").style.visibility = state.pane === "bol" && !state.board ? "hidden" : "visible";
   }
   function renderRecup() {
@@ -332,7 +361,8 @@ async function run(root, ctx, h) {
     el("rlabel").textContent = state.readyToday ? "score de récupération Athlytic du jour" : r0.d ? "dernier score connu : saisis celui du jour" : "saisis ton score de récupération Athlytic du jour";
     th.setAttribute("aria-valuenow", v); th.setAttribute("aria-valuetext", v + " sur 100, " + z.name.toLowerCase());
     $(".sl-dot").style.background = ZCSS[zk]; $(".sl-zname").textContent = z.name;
-    el("ztext").textContent = state.override ? "Séance prévue conservée, sans ajustement. Ton choix prime sur la suggestion." : z.text;
+    el("ztext").textContent = ex.fixed ? D.cfTip(v) : state.override ? "Séance prévue conservée, sans ajustement. Ton choix prime sur la suggestion." : z.text;
+    el("ovr").closest(".sl-switch").hidden = !!ex.fixed;
   }
   function renderQuality() { act("quality").textContent = "Rendu : " + (ui.quality === "auto" ? "automatique (" + QLABEL[quality] + ")" : QLABEL[quality]); }
   let saveT = null; bag.push(() => clearTimeout(saveT));
@@ -353,57 +383,72 @@ async function run(root, ctx, h) {
     on(el("ovr"), "change", e => { state.override = e.target.checked; sfx.click(); renderRecup(); renderHUD(); updateLoads(false); renderSession(); refreshBoard(); });
   }
   function renderSession() {
+    if (BLK) { renderBlock(); return; }
     const z = zone();
     el("progs").innerHTML = sources.map(s => `<button class="sl-chip${s.demo ? " demo" : ""}" role="radio" data-src="${esc(s.id)}" aria-checked="${s === src}">${esc(s.name)}</button>`).join("");
-    const sr = el("sess"); sr.hidden = src.sessions.length < 2;
-    sr.innerHTML = src.sessions.map(s => `<button class="sl-chip" role="radio" data-ses="${esc(s.id)}" aria-checked="${s === ses}">${esc(s.name)}</button>`).join("");
-    el("exs").innerHTML = ses.ex.length ? ses.ex.map(e => { const n = D.setsFor(e, z), d = doneOf(e), ok = d >= n;
-      return `<button class="sl-pill${ok ? " done" : ""}" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b><small>${ok ? "Terminé" : d + " sur " + n + " séries"}</small></button>`; }).join("") : "";
-    const n = D.setsFor(ex, z), d = doneOf(ex); let html = "";
-    for (let i = 0; i < n; i++) html += `<span class="sl-disc${i < d ? " on" : ""}" aria-hidden="true">${i + 1}</span>`;
-    el("sets").innerHTML = html + `<span class="sl-label">${d} série${d > 1 ? "s" : ""} validée${d > 1 ? "s" : ""} sur ${n}</span>`;
-    const idx = ses.ex.indexOf(ex), btn = act("validate");
-    if (d >= n) { btn.textContent = idx < ses.ex.length - 1 ? "Exercice suivant : " + ses.ex[idx + 1].name : "Toutes les séries sont faites"; btn.disabled = idx >= ses.ex.length - 1; }
-    else { btn.textContent = "Valider la série " + (d + 1); btn.disabled = false; }
-    const rp = el("rpe");
-    if (d > 0 && !ex.fixed) { rp.hidden = false; const ch = state.rpe[key(ex)]; rp.innerHTML = "<span>RPE ressenti</span>" + [6, 7, 8, 9, 10].map(r => `<button data-rpe="${r}" aria-pressed="${ch === r}">${r}</button>`).join(""); } else rp.hidden = true;
-    act("finish").disabled = !ses.ex.some(e => doneOf(e) > 0);
-    el("snote").textContent = src.cycle ? "Séance de ta Programmation : la Salle l'illustre, elle se coche toujours dans « Ta semaine »." : src.demo ? "Exemple du prototype, pour essayer la salle." : ex.motion === "idle" ? "Ce mouvement n'a pas encore d'animation 3D : l'athlète reste au repos." : "";
+    el("exs").innerHTML = ses.ex.map(e => { const kg = D.loadFor(e, z);
+      return `<button class="sl-pill" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b><small>${e.series ? esc(ladderText(e)) : kg ? fmt(kg) + " kg" : e.plate ? "Disque" : "Poids du corps"}</small></button>`; }).join("");
+    el("snote").textContent = src.cycle ? "Ta séance du jour, à regarder. Pour la suivre série par série, ouvre-la dans « Ta semaine » : chaque bloc de force a son bouton « Suivre en 3D »."
+      : "Exemple pour essayer la salle. Le thermostat règle la lumière, les disques et le tempo." + (ex.motion === "idle" ? " Ce mouvement n'a pas encore d'animation 3D." : "");
   }
-  function pick(s, se) { src = s; ses = se || s.sessions[0]; selectExercise(ses.ex[0], true); }
+  function pick(s) { src = s; ses = s.sessions[0]; selectExercise(ses.ex[0], true); }
   on(el("progs"), "click", e => { const b = e.target.closest("[data-src]"); if (!b) return; sfx.unlock(); sfx.click(); pick(sources.find(s => s.id === b.dataset.src)); });
-  on(el("sess"), "click", e => { const b = e.target.closest("[data-ses]"); if (!b) return; sfx.unlock(); sfx.click(); pick(src, src.sessions.find(s => s.id === b.dataset.ses)); });
   on(el("exs"), "click", e => { const b = e.target.closest("[data-ex]"); if (!b) return; sfx.unlock(); sfx.click(); selectExercise(ses.ex.find(x => x.id === b.dataset.ex), true); });
-  on(el("rpe"), "click", e => { const b = e.target.closest("[data-rpe]"); if (!b) return; sfx.unlock(); sfx.click(); state.rpe[key(ex)] = +b.dataset.rpe; renderSession(); });
-  on(act("validate"), "click", () => {
-    sfx.unlock(); const n = D.setsFor(ex, zone()), d = doneOf(ex), idx = ses.ex.indexOf(ex);
-    if (d >= n) { if (idx < ses.ex.length - 1) selectExercise(ses.ex[idx + 1], true); return; }
-    state.done[key(ex)] = d + 1;
-    if (lastS) { const sp = stationPos(); lastS.J.grip.forEach(h => fx.burst(new T.Vector3(h[0], h[1], h[2]).add(sp), 110, 1.2)); }
-    sfx.chalk(); sfx.clang();
-    if (ex.motion !== "idle" && !reduce) state.restUntil = performance.now() + 3800;   // l'athlète souffle entre deux séries
-    if (d + 1 >= n) toast(ex.name + " : toutes les séries sont validées.");
-    renderSession(); refreshBoard();
-  });
-  on(act("finish"), "click", () => {
-    sfx.unlock(); let sets = 0; const rpes = [];
-    ses.ex.forEach(e => { sets += doneOf(e); if (state.rpe[key(e)]) rpes.push(state.rpe[key(e)]); });
-    salle = D.addSession(salle, { d: today, src: src.id, s: ses.id, n: sets, rpe: rpes.length ? Math.round(rpes.reduce((a, b) => a + b, 0) / rpes.length * 10) / 10 : null, ready: state.readyToday ? state.ready : null });
-    ctx.saveSalle(salle);
-    const { prev, next } = refreshBowl(true); let msg;
-    if (next.slots.filter(s => s === "g").length > prev.slots.filter(s => s === "g").length) { msg = "Séance de rattrapage : une fissure se répare à l'or."; setTimeout(() => sfx.bell(), 600); }
-    else if (next.held > prev.held) { msg = "Séance enregistrée : un segment de plus est émaillé."; sfx.clang(); }
-    else { msg = "Séance enregistrée. Ce jour comptait déjà dans le bol."; sfx.clang(); }
-    ses.ex.forEach(e => { delete state.done[key(e)]; delete state.rpe[key(e)]; });
-    renderSession(); refreshBoard(); showPane("bol"); toast(msg);
-  });
+
+  /* ---------- mode bloc : séries une à une, repos, coche dans « Ta semaine » ---------- */
+  function renderBlock() {
+    const fin = blk.n >= series.length;
+    el("series").innerHTML = series.map((x, i) => `<li class="${i < blk.n ? "done" : i === blk.n ? "cur" : ""}"${i === blk.n ? ' aria-current="step"' : ""}>
+      <span class="n">${i < blk.n ? "✓" : i + 1}</span><span class="r">${esc(x.reps)} reps</span><span class="k">${x.kg ? fmt(x.kg) + "<small> kg</small>" : "libre"}</span><span class="p">${x.pct ? fmt(x.pct) + " %" : ""}</span></li>`).join("");
+    const cur = el("series").querySelector(".cur"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+    const btn = act("serie");
+    btn.textContent = fin ? "Retour à la séance" : "Série " + (blk.n + 1) + " faite";
+    act("undo").disabled = blk.n === 0;
+    el("bnote").textContent = fin ? "Bloc coché dans ta séance. Le metcon et les autres blocs se suivent dans « Ta semaine »."
+      : (src.block.rest ? "Repos indiqué : " + src.block.rest + ". " : "") + "La dernière série coche le bloc dans ta séance.";
+    if (state.restLeft < 0) el("rest").textContent = "";
+  }
+  const clock = sec => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  function tickRest(now) {
+    const left = now < state.restUntil ? Math.ceil((state.restUntil - now) / 1000) : -1;
+    if (left === state.restLeft) return;
+    const was = state.restLeft; state.restLeft = left;
+    if (left >= 0) el("rest").textContent = "Repos " + clock(left);
+    else if (was >= 0) { el("rest").textContent = "Repos terminé : série " + (blk.n + 1) + "."; sfx.bell(); if (navigator.vibrate) { try { navigator.vibrate([60, 60, 60]); } catch (e) { } } }
+    renderHUD();
+  }
+  let doneBusy = false;
+  async function setDone(n) {
+    const wasFin = blk.n >= series.length; blk.n = Math.max(0, Math.min(series.length, n)); saveBlk();
+    const fin = blk.n >= series.length;
+    if (fin !== wasFin && ctx.block.onDone && !doneBusy) {
+      doneBusy = true;
+      try { await ctx.block.onDone(fin); toast(fin ? "Bloc coché dans ta séance." : "Bloc remis à faire dans ta séance."); }
+      catch (e) { toast("La coche n'a pas pu être enregistrée : coche le bloc dans ta séance."); }
+      doneBusy = false;
+    }
+    updateLoads(false); renderBlock(); renderHUD(); refreshBoard();
+  }
+  if (BLK) {
+    on(act("serie"), "click", () => {
+      sfx.unlock();
+      if (blk.n >= series.length) { location.hash = ctx.back || "#/cf"; return; }
+      if (lastS) { const sp = stationPos(); lastS.J.grip.forEach(h => fx.burst(new T.Vector3(h[0], h[1], h[2]).add(sp), 110, 1.2)); }
+      sfx.chalk(); sfx.clang();
+      const last = blk.n + 1 >= series.length;
+      state.restUntil = !last && !reduce ? performance.now() + (restSec || 4) * 1000 : 0;
+      setDone(blk.n + 1);
+    });
+    on(act("undo"), "click", () => { sfx.unlock(); sfx.click(); state.restUntil = 0; setDone(blk.n - 1); });
+  }
   function renderBowl() {
     const b = bowlState; if (!b) return;
     el("held").textContent = b.held; el("heldlabel").textContent = "séances tenues sur " + b.slots.length + " en 5 semaines";
     el("bowltext").textContent = "Semaine en cours : " + b.cur.done + " sur " + b.cur.n + ". " + (b.cracks ? b.cracks + (b.cracks > 1 ? " fissures restent" : " fissure reste") + " à réparer : une fois les " + b.cur.n + " séances de la semaine tenues, la suivante dore la plus ancienne." : "Aucune fissure : le bol est intact.") + " Fais tourner le bol au doigt pour le voir sous tous les angles.";
-    el("bowlsrc").textContent = "Le bol lit ton historique réel : journal des bibliothèques" + (ctx.profile === "moss" ? ", séances de la Programmation" : "") + " et séances terminées ici." + (ctx.cloud && ctx.cloud() ? " Synchronisé avec ton compte." : " Stocké sur cet appareil.");
+    el("bowlsrc").textContent = "Le bol lit ton historique réel : journal des bibliothèques" + (ctx.profile === "moss" ? " et séances de la Programmation" : "") + "." + (ctx.cloud && ctx.cloud() ? " Synchronisé avec ton compte." : " Stocké sur cet appareil.");
   }
   function showPane(p) {
+    if (BLK) p = "bloc";
     state.pane = p; state.board = false; act("board").setAttribute("aria-pressed", "false");
     root.querySelectorAll(".sl-pane").forEach(s => { s.hidden = s.dataset.p !== p; });
     root.querySelectorAll(".sl-seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === p));
@@ -420,6 +465,8 @@ async function run(root, ctx, h) {
   if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 60px "Zen Kaku Gothic New"'), document.fonts.load('500 40px "Zen Kaku Gothic New"')]).then(() => { if (!h.dead) { plates.redraw(); room.redrawText(); } }).catch(() => { });
 
   /* ---------- départ ---------- */
+  if (BLK) { $(".sl-seg").hidden = true; root.classList.add("sl-blockmode"); }
+  showPane(state.pane);
   paintSound(); renderRecup(); renderQuality(); renderHUD(); renderSession(); refreshBowl(false); refreshBoard(); updateLoads(true);
   goalTo(viewStation());
   if (intro.t >= 1) introDone(); else root.classList.add("intro-on");
@@ -435,5 +482,5 @@ async function run(root, ctx, h) {
 
   h.debug = { get fps() { return perf.fps; }, get quality() { return quality; }, info: () => renderer.info, state, setReady, skipIntro, goal, showPane, setQuality,
     select: id => { for (const so of sources) for (const se of so.sessions) { const e = se.ex.find(x => x.id === id); if (e) { src = so; ses = se; selectExercise(e, true); return true; } } return false; },
-    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera };
+    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, blk, series, endRest: () => { state.restUntil = performance.now(); } };
 }

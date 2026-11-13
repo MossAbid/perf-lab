@@ -68,6 +68,40 @@ t("sources : la prochaine séance de la Programmation devient « Du jour » (blo
   assert.equal(S.cycleSource(C, null, athlete, "2026-11-23"), null); assert.equal(S.cycleSource(null, cycle, athlete, "2026-11-23"), null);
 });
 
+t("Programmation : séries exactes de l'échelle écrite, jamais résumées (72,5 → 85 → 4 × 95, pas 6 × 95)", () => {
+  const cycle = makeSampleCycle("2026-11-23"), athlete = C.newAthlete(); C.setMax(athlete, "back_squat", 120, "2026-11-01");
+  const ex = S.cycleSource(C, cycle, athlete, "2026-11-23").sessions[0].ex[0];
+  assert.deepStrictEqual(ex.series.map(x => x.reps + "@" + x.kg), ["5@72.5", "3@85", "3@95", "3@95", "3@95", "3@95"]);
+  assert.deepStrictEqual(ex.series.map(x => x.pct), ["60", "70", "80", "80", "80", "80"]);
+  const lines = C.strengthLines(cycle, athlete.maxes, cycle.weeks[0].sessions[0].blocks[1]);
+  assert.equal(ex.series.length, lines.reduce((a, l) => a + +l.sets, 0));
+  assert.deepStrictEqual(S.seriesFor(ex, S.adj(90)), ex.series);
+  assert.equal(S.cycleSource(C, cycle, athlete, "2026-11-23").sessions[0].board[1].s, "1×5 72,5 · 1×3 85 · 4×3 95 kg");
+});
+
+t("Programmation : la récupération ne touche ni les charges ni les séries ; elle suggère seulement", () => {
+  const cycle = makeSampleCycle("2026-11-23"), athlete = C.newAthlete(); C.setMax(athlete, "back_squat", 120, "2026-11-01");
+  const ex = S.cycleSource(C, cycle, athlete, "2026-11-23").sessions[0].ex[0];
+  [0, 20, 50, 90].forEach(v => { assert.equal(S.loadFor(ex, S.adj(v)), 95, "charge à " + v); assert.equal(S.setsFor(ex, S.adj(v)), 6, "séries à " + v);
+    assert.deepStrictEqual(S.seriesFor(ex, S.adj(v)).map(x => x.kg), [72.5, 85, 95, 95, 95, 95]); });
+  ["rouge", "jaune", "vert"].forEach(k => assert.ok(/charges? (restent celles du programme|du programme)|telle que programmée/.test(S.cfTip({ rouge: 10, jaune: 50, vert: 90 }[k])), k));
+  const demo = { sets: 4, kg: 80, rpe: 8, reps: "3" };   // les exemples gardent le thermostat
+  assert.equal(S.seriesFor(demo, S.adj(10)).length, 3); assert.equal(S.seriesFor(demo, S.adj(10))[0].kg, 65);
+});
+
+t("bloc de force ouvert depuis Ta semaine : séance et bloc retrouvés, autres blocs refusés", () => {
+  const cycle = makeSampleCycle("2026-11-23"), athlete = C.newAthlete(); C.setMax(athlete, "back_squat", 120, "2026-11-01");
+  const b = S.blockSource(C, cycle, athlete, "w1s1", 1);
+  assert.equal(b.block.sid, "w1s1"); assert.equal(b.block.i, 1); assert.equal(b.block.rest, "2 min");
+  assert.equal(b.sessions[0].ex.length, 1); assert.equal(b.sessions[0].ex[0].motion, "bsq"); assert.equal(b.sessions[0].board.length, 4);
+  assert.equal(S.blockSource(C, cycle, athlete, "w1s1", 0), null, "échauffement"); assert.equal(S.blockSource(C, cycle, athlete, "w1s1", 9), null);
+  assert.equal(S.blockSource(C, cycle, athlete, "inconnue", 1), null); assert.equal(S.blockSource(C, null, athlete, "w1s1", 1), null);
+});
+
+t("repos : « 2 min », « 90 s », « 2-3 min », « 1 min 30 » → secondes", () => {
+  assert.deepStrictEqual(["2 min", "90 s", "2-3 min", "1 min 30", "3'", "1,5 min", "", "libre", "45"].map(S.restSeconds), [120, 90, 120, 90, 180, 90, null, null, 45]);
+});
+
 t("blob salle : score du jour, dernier score connu, séances sans doublon", () => {
   let b = S.newSalle(); assert.deepStrictEqual(S.readyFor(b, "2026-11-13"), { v: 72, today: false, d: null });
   b = S.setReady(b, "2026-11-12", 55, 1000); assert.deepStrictEqual(S.readyFor(b, "2026-11-13"), { v: 55, today: false, d: "2026-11-12" });

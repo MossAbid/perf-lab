@@ -10,7 +10,9 @@
      Lancer :  python3 tools/serve.py 8741  (racine du repo) puis
      node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"
      (temps réel : en temps virtuel, l'horloge épuise son budget sans attendre les images de la scène)
-     → chaque ligne de #results commence par E2E-PASS ou E2E-FAIL. -->
+     → chaque ligne de #results commence par E2E-PASS ou E2E-FAIL.
+     Parcours : vitrine (thermostat sur les exemples) → Ta semaine (récupération, bol, lien 3D) → mode bloc
+     (séries exactes, charges intactes, repos, reprise, annulation, coche dans le journal du cycle). -->
 </head>
 <body>
 <div id="app"></div>
@@ -34,6 +36,7 @@
 <script src="../cycle.js"></script>
 <script src="../backend.js"></script>
 <script src="../cyclestore.js"></script>
+<script src="fixtures/cycle-sample.js"></script>
 <script src="../salle-data.js"></script>
 <script src="../cycle-ui.js"></script>
 <script src="../app.js"></script>
@@ -50,20 +53,22 @@
   const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
   const S = window.PLSalle, St = window.PLSalleStore, today = S.iso(new Date()), pid = () => Backend.activeProfile();
 
+  const mountSalle = async h => { window.PLSalleHandle = null; await goto(h); if (!await until(() => window.PLSalleHandle)) return null; await window.PLSalleHandle.ready; await frames(3); return window.PLSalleHandle.debug; };
   try {
     /* 1. accueil : carte Salle */
     await goto("/"); await tick(200);
+    ok("profil Moss actif (Programmation disponible)", pid() === "moss" && typeof CycleUI !== "undefined");
     const card = q("a.card[data-salle]");
     ok("accueil : carte « Salle » présente, vers #/salle", !!card && card.getAttribute("href") === "#/salle");
     ok("accueil : la carte demande le score du jour", !!card && card.textContent.includes("Récupération à saisir"));
 
-    /* 2. montage */
+    /* 2. vitrine : montage */
     window.PLSalleHandle = null;
     card.click(); await tick();
     ok("route #/salle : écran de chargement immédiat", !!q("#salle .sl-loading"));
     ok("module chargé à la demande", await until(() => window.PLSalleHandle));
-    const H = window.PLSalleHandle; await H.ready;
-    const root = q("#salle"), d = H.debug;
+    let H = window.PLSalleHandle; await H.ready;
+    let root = q("#salle"), d = H.debug;
     ok("salle prête (scène construite, sans message d'échec)", !!d && root.dataset.ready === "1" && !el("loadmsg").textContent.includes("pas pu"));
     const cv = q(".sl-gl");
     ok("canvas dimensionné", !!cv && cv.width > 100 && cv.height > 100);
@@ -72,53 +77,29 @@
     ok("intro : commandes en retrait", q(".sl-sheet").classList.contains("away"));
     d.skipIntro(); await frames(2);
     ok("intro passée : commandes affichées", !q(".sl-sheet").classList.contains("away"));
-    ok("sources : bibliothèques du profil + exemples", el("progs").querySelectorAll("[data-src]").length >= 4 && el("progs").querySelectorAll(".demo").length === 3);
+    ok("vitrine sans cycle : les 3 exemples seulement (pas de programmes à suivre ici)", el("progs").querySelectorAll("[data-src]").length === 3 && el("progs").querySelectorAll(".demo").length === 3);
+    ok("vitrine : onglets Récupération, Mouvements, Régularité", [...root.querySelectorAll(".sl-seg button")].map(b => b.textContent).join("|") === "Récupération|Mouvements|Régularité");
+    ok("vitrine : rien à cocher (ni série, ni fin de séance)", !act("validate") && !act("finish") && !el("rpe"));
 
-    /* 3. thermostat */
-    ok("exercice de démonstration sélectionné (pause front squat, 80 kg)", d.select("pfs") && q(".sl-exname").textContent === "Pause front squat");
+    /* 3. thermostat sur un exemple : charges ajustées */
+    ok("exemple sélectionné (pause front squat, 80 kg)", d.select("pfs") && q(".sl-exname").textContent === "Pause front squat");
     const th = q(".sl-thermo");
     key(th, "End"); await frames(2);
     ok("thermostat à 100 : zone verte, charge pleine", el("rv").textContent === "100" && th.getAttribute("aria-valuenow") === "100" && q(".sl-exload").textContent.trim() === "80 kg");
-    const zVert = q(".sl-zname").textContent, keyHot = d.info && root.dataset.quality;
+    const zVert = q(".sl-zname").textContent;
     key(th, "Home"); await frames(2);
     ok("thermostat à 0 : zone différente, charge réduite et ancienne charge barrée", el("rv").textContent === "0" && q(".sl-zname").textContent !== zVert && !!q(".sl-exload s") && !q(".sl-exload").textContent.trim().endsWith("80 kg"));
-    const setsLow = q(".sl-exmeta").textContent;
     el("ovr").click(); await frames(2);
-    ok("« Garder la séance prévue » : charge d'origine rétablie", !q(".sl-exload s") && q(".sl-exload").textContent.trim() === "80 kg" && q(".sl-exmeta").textContent !== setsLow);
+    ok("« Garder la séance prévue » : charge d'origine rétablie", !q(".sl-exload s") && q(".sl-exload").textContent.trim() === "80 kg");
     el("ovr").click();
-    for (let i = 0; i < 72; i++) key(th, "ArrowRight");
+    for (let i = 0; i < 20; i++) key(th, "ArrowRight");
     await tick(700);
-    const r = S.readyFor(St.get(pid()), today);
-    ok("score du jour enregistré dans le profil (72)", r.today && r.v === 72);
-    ok("blob rangé sous la clé du profil", !!localStorage.getItem("perflab.p." + pid() + ".salle"));
-
-    /* 4. séance : valider des séries */
+    let r = S.readyFor(St.get(pid()), today);
+    ok("score du jour enregistré dans le profil (20)", r.today && r.v === 20);
     q('.sl-seg [data-pane="seance"]').click(); await frames(2);
-    ok("onglet Séance affiché", !q('.sl-pane[data-p="seance"]').hidden && q('.sl-pane[data-p="recup"]').hidden);
-    ok("avant validation : terminer la séance impossible", act("finish").disabled && el("rpe").hidden);
-    const total = el("sets").querySelectorAll(".sl-disc").length;
-    act("validate").click(); await frames(3);
-    ok("série 1 validée : disque coché, RPE proposé, bouton sur la série 2", el("sets").querySelectorAll(".sl-disc.on").length === 1 && !el("rpe").hidden && act("validate").textContent.includes("série 2") && !act("finish").disabled);
-    el("rpe").querySelector('[data-rpe="8"]').click(); await frames(1);
-    ok("RPE ressenti retenu", el("rpe").querySelector('[data-rpe="8"]').getAttribute("aria-pressed") === "true");
-    ok("repos entre deux séries déclenché", d.state.restUntil > performance.now());
-    for (let i = 1; i < total; i++) act("validate").click();
-    await frames(3);
-    ok("toutes les séries validées : exercice terminé, bouton vers le suivant", el("sets").querySelectorAll(".sl-disc.on").length === total && act("validate").textContent.includes("Exercice suivant") && !!q('.sl-pill.done[data-ex="pfs"]'));
-    act("validate").click(); await frames(3);
-    ok("exercice suivant sélectionné (tirage snatch)", q(".sl-exname").textContent === "Tirage snatch");
-
-    /* 5. séance terminée → bol */
-    const held0 = +el("held").textContent;
-    act("finish").click(); await frames(3);
-    const b = S.norm(St.get(pid())), se = b.sessions[b.sessions.length - 1];
-    ok("séance enregistrée dans le profil (date, source, séries, RPE, récupération)", b.sessions.length === 1 && se.d === today && se.src === "demo:pre" && se.n === total && se.rpe === 8 && se.ready === 72);
-    ok("retour sur le bol de régularité", !q('.sl-pane[data-p="bol"]').hidden && d.state.pane === "bol");
-    ok("bol : un segment de plus est tenu", +el("held").textContent === held0 + 1);
-    ok("message de fin affiché", q(".sl-toast").classList.contains("show") && q(".sl-toast").textContent.includes("Séance"));
-    ok("séries remises à zéro après la séance", Object.keys(d.state.done).length === 0);
-
-    /* 6. outils : tableau, son, rendu, thème, clavier */
+    ok("onglet Mouvements : exercices à regarder", !q('.sl-pane[data-p="seance"]').hidden && el("exs").querySelectorAll("[data-ex]").length === 4);
+    for (const m of ["traction", "militaire", "rowing", "curl", "t2b", "hollow", "planche", "sbalance", "ohs", "pfs", "tirage"]) { d.select(m); await frames(2); }
+    ok("les 11 mouvements du prototype s'enchaînent", q(".sl-exname").textContent === "Tirage snatch");
     act("board").click(); await frames(2);
     ok("tableau du jour : bouton enfoncé", act("board").getAttribute("aria-pressed") === "true" && d.state.board);
     act("board").click();
@@ -127,24 +108,74 @@
     ok("rendu : le réglage change et la scène continue de tourner", act("quality").textContent !== q0 && d.info().render.calls > 20);
     const az = d.goal.az; cv.focus(); key(cv, "ArrowRight");
     ok("caméra au clavier", d.goal.az > az);
-    document.documentElement.dataset.theme = "light"; await frames(3);
-    ok("thème clair suivi sans erreur", true);
-    delete document.documentElement.dataset.theme; await frames(2);
-    for (const m of ["traction", "militaire", "rowing", "curl", "t2b", "hollow", "planche", "sbalance", "ohs", "pfs", "tirage"]) { d.select(m); await frames(2); }
-    ok("les 11 mouvements du prototype s'enchaînent", q(".sl-exname").textContent === "Tirage snatch");
-
-    /* 7. sortie de route */
+    document.documentElement.dataset.theme = "light"; await frames(3); delete document.documentElement.dataset.theme; await frames(2);
     await goto("/"); await tick(200);
     ok("sortie : salle démontée, accueil rendu", !q("#salle") && !q(".sl-gl") && !!q("a.card[data-salle]"));
-    ok("accueil : la carte affiche le score du jour", q("a.card[data-salle]").textContent.includes("Récupération 72"));
-    await frames(5);
-    /* aller-retour immédiat : démontage pendant le chargement */
+    ok("accueil : la carte affiche le score du jour", q("a.card[data-salle]").textContent.includes("Récupération 20"));
     await goto("salle"); await goto("/"); await tick(400);
     ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
-    /* retour dans la salle : l'état du jour est relu */
-    window.PLSalleHandle = null; await goto("salle");
-    await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; window.PLSalleHandle.debug.skipIntro(); await frames(2);
-    ok("retour dans la salle : score du jour relu", el("rv").textContent === "72" && el("rlabel").textContent.includes("du jour"));
+
+    /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
+    const t0 = new Date(), mon = S.addDays(today, -((t0.getDay() + 6) % 7));
+    await CycleStore.importCycle(makeSampleCycle(mon));
+    await CycleStore.saveAthlete(PLCycle.setMax(CycleStore.getAthlete(), "back_squat", 120, today));
+    const cyc = CycleStore.getCycle();
+    await goto("cf"); await tick(100);
+    ok("Ta semaine : récupération du jour affichée (20) avec une suggestion qui garde les charges", ((q(".cf-ready .cf-rv") || {}).textContent || "").trim() === "20" && q(".cf-rtip").textContent.includes("charges restent celles du programme"));
+    q("#cfready-edit").click(); await tick();
+    const rg = q("#cfready"); ok("saisie : curseur 0-100 au score du jour", !!rg && rg.value === "20");
+    rg.value = "85"; rg.dispatchEvent(new Event("input")); q("#cfready-save").click(); await tick();
+    r = S.readyFor(St.get(pid()), today);
+    ok("score saisi dans Ta semaine : même donnée que la Salle (85)", r.v === 85 && q(".cf-ready .cf-rv").textContent.trim() === "85" && !q("#cfready"));
+    ok("Ta semaine : bol de régularité en anneau, vers la Salle", !!q('a.cf-bowl[href="#/salle/bol"]') && q(".cf-bowl svg").querySelectorAll("path").length >= 20);
+    await goto("cf/s/w1s1"); await tick(100);
+    const l3d = q("a.cf-3d");
+    ok("séance : « Suivre en 3D » sur le bloc de force", !!l3d && l3d.getAttribute("href") === "#/salle/b/w1s1/1" && q(".cf-3d").closest(".cf-blk").classList.contains("k-strength"));
+    ok("séance : un seul lien 3D (le bloc de force)", document.querySelectorAll("a.cf-3d").length === 1);
+
+    /* 5. mode bloc : séries exactes, charges intactes, repos, coche dans Ta semaine */
+    St.save(pid(), S.setReady(St.get(pid()), today, 10));   // récupération basse : les charges ne bougent pas
+    window.PLSalleHandle = null; l3d.click();
+    ok("bloc : module monté", await until(() => window.PLSalleHandle)); await window.PLSalleHandle.ready; await frames(3);
+    d = window.PLSalleHandle.debug; root = q("#salle");
+    ok("bloc : pas d'intro, pas d'onglets, retour vers la séance", !root.classList.contains("intro-on") && q(".sl-seg").hidden && q(".sl-hud a").getAttribute("href") === "#/cf/s/w1s1");
+    const rows = () => [...el("series").querySelectorAll("li")];
+    ok("bloc : l'échelle écrite, 6 séries (72,5 → 85 → 4 × 95)", rows().length === 6 && rows().map(li => li.querySelector(".k").textContent.replace(/\s/g, "")).join("|") === "72,5kg|85kg|95kg|95kg|95kg|95kg");
+    ok("bloc : récupération basse, charge écrite intacte (72,5 kg)", q(".sl-exload").textContent.trim() === "72,5 kg" && q(".sl-exmeta").textContent.includes("Série 1 sur 6"));
+    act("serie").click(); await frames(3);
+    ok("série 1 faite : cochée, repos lancé, charge suivante à 85 kg", rows()[0].classList.contains("done") && rows()[1].classList.contains("cur") && /Repos \d:\d\d/.test(el("rest").textContent) && q(".sl-exload").textContent.trim() === "85 kg");
+    d.endRest(); await frames(4);
+    ok("fin du repos annoncée", el("rest").textContent.includes("Repos terminé") && q(".sl-exmeta").textContent.includes("Série 2 sur 6"));
+    act("serie").click(); await frames(2);
+    await goto("cf/s/w1s1"); await tick(100);
+    ok("interruption : retour à la séance, bloc pas encore coché", !q(".cf-blk.k-strength").classList.contains("done"));
+    window.PLSalleHandle = null; q("a.cf-3d").click(); await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; await frames(3);
+    ok("reprise : les 2 séries faites sont retrouvées", rows().filter(li => li.classList.contains("done")).length === 2);
+    act("undo").click(); await frames(2);
+    ok("annuler la dernière série", rows().filter(li => li.classList.contains("done")).length === 1);
+    for (let i = 0; i < 5; i++) { act("serie").click(); await frames(2); }
+    await until(() => ((CycleStore.getAthlete().logs[cyc.id] || {}).blocks || {}).w1s1, 3000);
+    const stamp = (((CycleStore.getAthlete().logs[cyc.id] || {}).blocks || {}).w1s1 || {})[1];
+    ok("dernière série : bloc coché dans le journal du cycle, avec l'heure", typeof stamp === "string" && stamp.startsWith(today + "T"));
+    ok("bloc fait : bouton « Retour à la séance »", act("serie").textContent === "Retour à la séance" && q(".sl-exmeta").textContent.includes("Bloc fait"));
+    act("undo").click(); await frames(2); await tick(100);
+    ok("annuler après la fin : le bloc est remis à faire dans la séance", !(((CycleStore.getAthlete().logs[cyc.id] || {}).blocks || {}).w1s1 || {})[1]);
+    act("serie").click(); await frames(2); await tick(100);
+    ok("re-coché", !!(((CycleStore.getAthlete().logs[cyc.id] || {}).blocks || {}).w1s1 || {})[1]);
+    act("serie").click(); await tick(300);
+    ok("retour à la séance : bloc de force coché", location.hash === "#/cf/s/w1s1" && q(".cf-blk.k-strength").classList.contains("done"));
+    ok("la Salle n'a rien noté dans son propre journal", S.norm(St.get(pid())).sessions.length === 0);
+    ok("séance pas validée d'office : les autres blocs restent à faire", !(CycleStore.getAthlete().logs[cyc.id].done || {}).w1s1);
+
+    /* 6. vitrine avec cycle : séance du jour à regarder, échelle exacte ; bol */
+    d = await mountSalle("salle"); d.skipIntro(); d.showPane("seance"); await frames(2);
+    ok("vitrine : « Du jour » en premier, échelle écrite affichée", q('[data-src="cycle"]').getAttribute("aria-checked") === "true" && el("exs").textContent.includes("1×5 72,5 · 1×3 85 · 4×3 95 kg"));
+    ok("vitrine : renvoi vers Ta semaine pour suivre", el("snote").textContent.includes("Ta semaine"));
+    d = await mountSalle("salle/bol");
+    ok("#/salle/bol : la Salle s'ouvre sur le bol", !q('.sl-pane[data-p="bol"]').hidden && d.state.pane === "bol");
+    await goto("/"); await tick(200);
+    window.PLSalleHandle = null; await goto("salle/b/inconnue/1"); await tick(200);
+    ok("bloc inconnu : retour à Ta semaine", location.hash === "#/cf");
     await goto("/"); await tick(200);
 
     ok("aucune erreur console" + (ERRS.length ? " — " + ERRS.slice(0, 4).join(" | ") : ""), ERRS.length === 0);

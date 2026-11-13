@@ -59,18 +59,26 @@
 .sl-pill b{font-size:var(--fs-sm); font-weight:var(--fw-medium); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .sl-pill small{font-size:var(--fs-2xs); color:var(--muted)}
 .sl-pill[aria-pressed="true"]{border-color:var(--ink); background:var(--sl-well)}
-.sl-pill.done small{color:var(--sl-green); font-weight:var(--fw-medium)}
-.sl-sets{display:flex; align-items:center; gap:var(--sp-2); margin-top:var(--sp-4); flex-wrap:wrap}
-.sl-disc{width:34px; height:34px; border-radius:var(--r-pill); border:1px solid var(--line-strong); display:grid; place-items:center; font-size:var(--fs-sm)}
-.sl-disc.on{background:var(--ink); color:var(--bg); border-color:var(--ink)}
 .sl-primary{width:100%; min-height:52px; margin-top:var(--sp-3); border:0; border-radius:var(--r-ctl); background:var(--cf-accent); color:var(--on-accent); font-size:var(--fs-md); font-weight:var(--fw-medium)}
+.salle .sl-primary{color:var(--on-accent)}   /* texte sombre sur l'or : le style générique des boutons de la Salle ne doit pas l'éclaircir */
 .sl-primary[disabled]{opacity:.35; cursor:default}
 .sl-ghost{width:100%; min-height:44px; margin-top:var(--sp-2); border:1px solid var(--line-strong); border-radius:var(--r-ctl); background:transparent; font-size:var(--fs-sm)}
 .sl-ghost[disabled]{opacity:.4; cursor:default}
-.sl-rpe{display:flex; align-items:center; gap:var(--sp-2); margin-top:var(--sp-3); flex-wrap:wrap; font-size:var(--fs-sm); color:var(--muted)}
-.sl-rpe button{min-width:42px; min-height:42px; border-radius:var(--r-pill); border:1px solid var(--line-strong); background:transparent; color:var(--ink)}
-.sl-rpe button[aria-pressed="true"]{border-color:var(--ink); background:var(--sl-well); font-weight:var(--fw-bold)}
 .sl-note{margin:var(--sp-3) 0 0; font-size:var(--fs-xs); color:var(--muted)}
+/* mode bloc : l'échelle de séries d'un bloc de force, lisible au sol ; le bouton reste toujours visible */
+.sl-blockmode .sl-sheet{max-height:58%}
+.sl-blockmode .sl-pane{padding-top:0}
+.sl-series{list-style:none; margin:0; padding:0; display:grid; gap:var(--sp-0)}
+.sl-series li{display:grid; grid-template-columns:28px 1fr auto 48px; align-items:baseline; gap:var(--sp-3); min-height:36px; padding:var(--sp-1) var(--sp-3); border-radius:var(--r-ctl); color:var(--muted)}
+.sl-series .n{font-size:var(--fs-sm)} .sl-series .r{font-size:var(--fs-sm)} .sl-series .p{font-size:var(--fs-xs); text-align:right}
+.sl-series .k{font-size:var(--fs-md); font-weight:var(--fw-light); color:var(--ink); white-space:nowrap} .sl-series .k small{font-size:var(--fs-xs); color:var(--muted)}
+.sl-series li.cur{background:var(--sl-well); color:var(--ink); outline:1px solid var(--line-strong); padding-top:var(--sp-2); padding-bottom:var(--sp-2)}
+.sl-series li.cur .r{font-size:var(--fs-base)} .sl-series li.cur .k{font-size:var(--fs-num); font-weight:var(--fw-regular)}
+.sl-series li.done .k{color:var(--muted)} .sl-series li.done .n{color:var(--cf-accent); font-weight:var(--fw-bold)}
+.sl-bact{position:sticky; bottom:calc(-1 * (var(--safe-b) + var(--sp-4))); margin:var(--sp-2) calc(-1 * var(--sp-4)) 0; padding:var(--sp-1) var(--sp-4) calc(var(--safe-b) + var(--sp-4)); background:var(--sl-glass)}
+.sl-bact .sl-primary{margin-top:var(--sp-1)}
+.sl-rest{margin:0; min-height:1.4em; font-size:var(--fs-md); font-variant-numeric:tabular-nums}
+.sl-blockmode .sl-exload{font-size:var(--fs-num)}
 .sl-legend{list-style:none; margin:var(--sp-3) 0 0; padding:0; display:grid; gap:var(--sp-2); font-size:var(--fs-sm)}
 .sl-legend li{display:flex; align-items:center; gap:var(--sp-3)}
 .sl-sw{width:24px; height:14px; border-radius:var(--r-chip); flex:none; border:1px solid var(--line)}

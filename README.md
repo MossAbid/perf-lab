@@ -198,19 +198,22 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 --dump-dom http://localhost:8741/tests/e2e.html` → aucune ligne `E2E-FAIL`).
 
 ## Salle (mode 3D)
-Carte « Salle » sur l'accueil → `#/salle`. three.js et la scène ne se chargent qu'à l'ouverture
-de la Salle (≈ 260 Ko compressés, mis en cache par le service worker ensuite : hors ligne).
-- **Thermostat de récupération** : saisis le score Athlytic du jour (0-100). Il règle la lumière,
-  les charges (100 / 90 / 80 %), les séries, la cible RPE et le tempo ; « Garder la séance prévue »
-  annule l'ajustement.
-- **Séance** : séance du jour de la Programmation (profil Moss), programmes des bibliothèques du
-  profil, ou exemples. Chaque série se valide ; « Terminer la séance » l'ajoute à l'historique.
-  Une séance de la Programmation se coche toujours dans « Ta semaine » : la Salle l'illustre.
-- **Bol de régularité** : 5 semaines de séances (journal des bibliothèques, Programmation, Salle).
-  Séance manquée = fissure, séance de rattrapage = fissure dorée.
+*Ta semaine* reste le seul journal : la Salle illustre et accompagne, elle ne tient aucun suivi à part.
+- **Suivre un bloc en 3D** : dans une séance de la Programmation, chaque bloc de force a un bouton
+  « Suivre en 3D » (`#/salle/b/<séance>/<bloc>`). L'athlète exécute le mouvement à la charge de la série
+  en cours ; l'échelle écrite est suivie série par série (ex. 1 × 5 à 72,5 kg, 1 × 3 à 85 kg, 4 × 3 à 95 kg),
+  avec le repos du bloc en compte à rebours. La dernière série coche le bloc dans la séance (même coche
+  que le glissement) ; « Annuler la dernière série » la retire. Les séries faites survivent à une interruption.
+- **Récupération du jour** : score Athlytic (0-100) saisi en tête de *Ta semaine*. Dans la Programmation,
+  il ne change jamais les charges (max × %) : il affiche une suggestion (version INT, marge…).
+- **Régularité** : anneau de 5 semaines en bas de *Ta semaine* (journal des bibliothèques + séances de
+  la Programmation) ; il ouvre le bol kintsugi 3D (`#/salle/bol`). Fissure = séance manquée, or = rattrapée.
+- **Vitrine** (carte « Salle » de l'accueil, `#/salle`) : séance du jour à regarder et exemples ; sur les
+  exemples, le thermostat règle lumière, disques et tempo. three.js et la scène ne se chargent qu'à
+  l'ouverture (≈ 260 Ko compressés, puis en cache : hors ligne).
 - **Données** : blob `salle` par profil (`perflab.p.<profil>.salle` = `{ v, ready, sessions, perWeek }`),
-  inclus dans l'export/import ; synchronisé dans `state` clé `salle` avec le compte de la
-  Programmation (profil Moss), local pour Souad. Aucune table à créer.
+  inclus dans l'export/import ; synchronisé dans `state` clé `salle` avec le compte de la Programmation
+  (profil Moss), local pour Souad. Aucune table à créer.
 - **Tests** : `node tests/salle-data.test.js && node tests/salle-kin.test.mjs`, puis
   `node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"` (serveur `tools/serve.py 8741`).
 
@@ -219,4 +222,4 @@ de la Salle (≈ 260 Ko compressés, mis en cache par le service worker ensuite 
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v28`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v29`).

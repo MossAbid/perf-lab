@@ -94,6 +94,43 @@ const CycleUI = (() => {
     </div>`;
   }
 
+  /* ---- récupération du jour et bol de régularité (données de la Salle, blob `salle` du profil) ----
+     Le score n'ajuste jamais les charges de la Programmation : il s'affiche avec une suggestion. */
+  let readyEdit = false;
+  function readyHtml(){
+    const S = window.PLSalle, St = window.PLSalleStore; if(!S || !St) return "";
+    const r = S.readyFor(St.get(Backend.activeProfile()), today());
+    return `<section class="cf-ready" aria-label="Récupération du jour">
+      <div class="cf-rrow"><span class="cf-lab">Récupération du jour</span>
+        <span class="cf-rv${r.today ? "" : " none"}">${r.today ? r.v : "à saisir"}</span>
+        <button class="dbtn" id="cfready-edit" aria-expanded="${readyEdit}">${readyEdit ? "Fermer" : r.today ? "Modifier" : "Saisir"}</button></div>
+      ${readyEdit ? `<div class="cf-redit"><input type="range" id="cfready" min="0" max="100" step="1" value="${r.v}" aria-label="Score de récupération Athlytic, de 0 à 100">
+        <output id="cfready-v" for="cfready">${r.v}</output><button class="dbtn go" id="cfready-save">Enregistrer</button></div>` : ""}
+      <p class="cf-rtip">${r.today ? esc(S.cfTip(r.v)) : "Ton score Athlytic du matin. Il ne change pas tes charges : il t'oriente."}</p>
+    </section>`;
+  }
+  function bowlHtml(cycles, athlete){
+    const S = window.PLSalle, St = window.PLSalleStore; if(!S || !St) return "";
+    const salle = St.get(Backend.activeProfile()), days = S.historyDays(Backend.getLog(), athlete, salle);
+    const b = S.bowlSlots({ days, today: today(), weeks: 5, target: S.weekTarget(cycles, S.norm(salle).perWeek), since: [...days].sort()[0] || today() });
+    const n = b.slots.length, R = 19, c = 26, gap = .06, arc = (k) => {
+      const a0 = -Math.PI / 2 + k / n * 2 * Math.PI + gap / 2, a1 = -Math.PI / 2 + (k + 1) / n * 2 * Math.PI - gap / 2, p = a => (c + R * Math.cos(a)).toFixed(2) + " " + (c + R * Math.sin(a)).toFixed(2);
+      return `M${p(a0)} A${R} ${R} 0 0 1 ${p(a1)}`; };
+    const ring = b.slots.map((t, k) => `<path class="s-${t}" d="${arc(k)}"/>`).join("");
+    const gold = b.slots.filter(x => x === "g").length;
+    return `<a class="cf-bowl" href="#/salle/bol" aria-label="Régularité : ${b.held} séances tenues sur ${n} en 5 semaines. Ouvrir le bol dans la Salle.">
+      <svg viewBox="0 0 52 52" aria-hidden="true">${ring}</svg>
+      <span class="cf-st"><b>Régularité · ${b.held} sur ${n}</b><small>${b.cracks ? b.cracks + (b.cracks > 1 ? " fissures à réparer" : " fissure à réparer") : gold ? gold + (gold > 1 ? " fissures réparées à l'or" : " fissure réparée à l'or") : "aucune fissure"} · 5 semaines</small></span></a>`;
+  }
+  function bindReady(rerender){
+    const S = window.PLSalle, St = window.PLSalleStore, edit = app.querySelector("#cfready-edit"); if(!edit) return;
+    edit.onclick = () => { readyEdit = !readyEdit; rerender(); if(readyEdit){ const r = app.querySelector("#cfready"); if(r) r.focus(); } };
+    const range = app.querySelector("#cfready"), out = app.querySelector("#cfready-v");
+    if(range) range.oninput = () => { out.textContent = range.value; };
+    const save = app.querySelector("#cfready-save");
+    if(save) save.onclick = () => { const pid = Backend.activeProfile(); St.save(pid, S.setReady(St.get(pid), today(), +range.value)); readyEdit = false; toast("Récupération du jour notée."); rerender(); };
+  }
+
   function renderWeek(){
     const cycle = CycleStore.getCycle();
     if(!cycle){
@@ -152,11 +189,14 @@ const CycleUI = (() => {
         <br><span class="nw">${ddmm(wStart)} → ${ddmm(addDays(wStart, 6))}</span></p>
       ${w.intent ? `<p class="cf-intent">${esc(w.intent)}</p>` : ""}
       ${banner}
+      ${readyHtml()}
       <div class="cf-prog"><div class="cf-bar"><div style="width:${done * 25}%"></div></div><span>${done} sur 4</span></div>
       ${next}
       <div class="blk"><div class="blk-h"><div class="bl">Dans l'ordre, le jour qui t'arrange</div><div class="line"></div></div>
         <div class="cf-list">${rows}${bonus}${wod}</div></div>
+      ${bowlHtml(CycleStore.getCycles(), athlete)}
       ${footer()}`);
+    bindReady(renderWeek);
 
     app.querySelectorAll("[data-open],[data-sess]").forEach(b => b.onclick = () => location.hash = "#/cf/s/" + (b.dataset.open || b.dataset.sess));
     app.querySelectorAll("[data-decide]").forEach(b => b.onclick = busy(async () => {
@@ -417,7 +457,12 @@ const CycleUI = (() => {
     return null;
   }
 
-  function strengthBody(cycle, athlete, b){
+  /* lien « Suivre en 3D » d'un bloc de force (séance du cycle actif, mouvement animé dans la Salle) */
+  function salleHref(cycle, athlete, sid, i){
+    const S = window.PLSalle, bs = S && S.blockSource(C, cycle, athlete, sid, i);
+    return bs && bs.sessions[0].ex[0].motion !== "idle" ? "#/salle/b/" + encodeURIComponent(sid) + "/" + i : null;
+  }
+  function strengthBody(cycle, athlete, b, href3d){
     const lift = cycle.lifts[b.lift];
     const m = C.liftMax(cycle, athlete.maxes, b.lift);
     const src = m && m.derived ? cycle.lifts[lift.derive.from] : null;
@@ -435,8 +480,8 @@ const CycleUI = (() => {
       <div class="cf-lines">${rows}</div>
       ${b.rest ? `<div class="cf-rest">Repos : ${esc(b.rest)}</div>` : ""}
       ${b.notes ? `<div class="cf-text">${lines(b.notes)}</div>` : ""}
-      ${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>`
-        : lift.video ? `<a class="cf-video" href="${esc(lift.video)}" target="_blank" rel="noopener">▶ Vidéo · ${esc(lift.name)}</a>` : ""}`;
+      <div class="cf-links">${href3d ? `<a class="cf-flink cf-3d" href="${href3d}">Suivre en 3D</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>`
+        : lift.video ? `<a class="cf-video" href="${esc(lift.video)}" target="_blank" rel="noopener">▶ Vidéo · ${esc(lift.name)}</a>` : ""}</div>`;
   }
 
   function metconBody(athlete, log, b, sid){
@@ -489,7 +534,7 @@ const CycleUI = (() => {
       const name = b.title === kind ? "" : b.title.startsWith(kind + " · ") ? b.title.slice(kind.length + 3) : b.title;
       const head = `<span class="cf-vk">${esc(kind)}</span>
         <span class="cf-bt">${name ? `<b>${esc(name)}</b><small>${sub}</small>` : `<b>${sub}</b>`}</span>${flagsHtml(b)}`;
-      const body = (b.kind === "strength" ? strengthBody(cycle, athlete, b)
+      const body = (b.kind === "strength" ? strengthBody(cycle, athlete, b, past ? null : salleHref(cycle, athlete, sid, i))
         : isMet ? metconBody(athlete, log, b, sid)
         : `<div class="cf-text">${lines(b.text)}</div>`) + movesHtml(cycle, b.moves);
       return `<section class="cf-blk k-${esc(b.kind)}${st ? " done" : ""}">
