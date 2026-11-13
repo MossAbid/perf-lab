@@ -202,7 +202,20 @@ const CycleStore = (() => {
     writeLS(CYCLE_KEY, cycle);
   }
 
-  return { init, isCloud, needAuth, signIn, signOut, user, onAuth,
+  /* ---- autre état du compte (table `state`, une ligne par clé) : la Salle y range son blob `salle` ---- */
+  async function pullState(key){
+    if(!CLOUD || !client || !currentUser) throw new Error("hors-ligne");
+    const { data, error } = await withTimeout(client.from("state").select("*").eq("user_id", currentUser.id).eq("key", key));
+    if(error) throw error;
+    return data && data[0] ? data[0].value : null;
+  }
+  async function pushState(key, value){
+    if(!CLOUD || !client || !currentUser) throw new Error("hors-ligne");
+    const { error } = await withTimeout(client.from("state").upsert({ user_id: currentUser.id, key, value, updated_at: new Date().toISOString() }));
+    if(error) throw error;
+  }
+
+  return { init, isCloud, needAuth, signIn, signOut, user, onAuth, pullState, pushState,
            inRecovery, fromLink, takeLinkError, updatePassword,
            refresh, flush, syncState, getCycle, getCycles, getAthlete, saveAthlete, importCycle };
 })();

@@ -1,0 +1,209 @@
+/* ======================= PERF LAB — SALLE : DONNÉES =======================
+   Logique pure du mode « Salle » (testée en Node : tests/salle-data.test.js) :
+   - thermostat de récupération : zones, charges, séries, RPE cible ;
+   - correspondance exercice → mouvement 3D (nom d'abord, clé d'animation ensuite, repli « idle ») ;
+   - blob `salle` par profil : score de récupération par jour, séances terminées dans la Salle ;
+   - bol kintsugi : un segment par séance prévue sur 5 semaines, calculé depuis l'historique réel.
+   PLSalleStore (en bas) : stockage local par profil + synchronisation Supabase (table `state`,
+   clé `salle`) pour le compte de la Programmation.
+   ========================================================================== */
+(function (root) {
+  "use strict";
+
+  /* ---------- thermostat ---------- */
+  const ZONES = {
+    rouge: { name: "Récupération basse", f: .8, rpe: -2, sets: -1, tempo: .85, text: "Charges à 80 %, une série en moins par exercice, tempo plus calme. Une séance de mobilité reste une bonne option." },
+    jaune: { name: "Charge modulée", f: .9, rpe: -1, sets: 0, tempo: .95, text: "Charges à 90 %, cible RPE abaissée d'un point." },
+    vert: { name: "Pleine charge", f: 1, rpe: 0, sets: 0, tempo: 1, text: "Tout est au vert. La séance reste telle que programmée." }
+  };
+  const zoneKey = v => v >= 67 ? "vert" : v >= 34 ? "jaune" : "rouge";
+  const adj = (ready, override) => override ? ZONES.vert : ZONES[zoneKey(ready)];
+  const round25 = x => Math.round(x / 2.5) * 2.5;
+  const setsFor = (ex, z) => Math.max(ex.sets > 1 ? 2 : 1, ex.sets + z.sets);
+  const loadFor = (ex, z) => ex.kg ? Math.max(20, round25(ex.kg * z.f)) : null;
+  const plateFor = (ex, z) => { if (!ex.plate) return null; const w = ex.plate * z.f; return [10, 15, 20, 25].reduce((b, p) => Math.abs(p - w) < Math.abs(b - w) ? p : b, 10); };
+  const rpeFor = (ex, z) => Math.max(5, (ex.rpe || 8) + z.rpe);
+
+  /* ---------- exercice → mouvement 3D ---------- */
+  const plain = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const BY_NAME = [
+    [/snatch balance/, "sbalance"], [/overhead squat|\bohs\b/, "ohs"], [/front squat/, "pfs"], [/back squat|\bsquat barre/, "bsq"],
+    [/snatch pull|tirage (snatch|d'arrache)|tirage arrache|deadlift|souleve de terre|\brdl\b/, "pull"],
+    [/toes[- ]to[- ]bar|\bt2b\b|hanging leg raise|releve de jambes suspendu/, "t2b"],
+    [/dead hang|scapula pull|suspension/, "hang"], [/traction|pull[- ]?up|chin[- ]over|c2b/, "pullup"],
+    [/hollow/, "hollow"], [/planche|plank/, "plank"],
+    [/developpe militaire|strict press|z-press|overhead press|push press/, "press"],
+    [/rowing barre|bent[- ]over row|barbell row/, "row"], [/curl barre|barbell curl/, "curl"]
+  ];
+  /* accessoires sans barre ni rig : l'athlète reste au repos plutôt que de mimer un mouvement faux */
+  const NO_3D = /elastique|band|med-?ball|wall ?ball|sled|footing|course|corde|pompe|push-?up|dead bug|bridge|step-?up|fente|wall sit|side plank|shoulder taps|rameur|skierg|burpee|carry|twist|pallof|abduction|cars\b|circles|rotation|dips?\b|bench|couche|rollout|crunch|clean/;
+  const BY_ANIM = { pullup: "pullup", explo: "pullup", hang: "hang", press: "press", row: "row", curl: "curl", raise: "t2b", hold: "plank" };
+  function motionFor(name, anim) {
+    const n = plain(name);
+    for (const [re, m] of BY_NAME) if (re.test(n)) return m;
+    if (NO_3D.test(n)) return "idle";
+    return BY_ANIM[anim] || "idle";
+  }
+  const LIFT_MOTION = { back_squat: "bsq", front_squat: "pfs", overhead_squat: "ohs", snatch: "pull", clean: "pull", clean_and_jerk: "pull", deadlift: "pull", strict_press: "press", push_press: "press", snatch_balance: "sbalance" };
+
+  /* ---------- exemples du prototype ---------- */
+  const DEMO = [
+    { id: "demo:haut", name: "Haut du corps", demo: true, sessions: [{ id: "s", name: "Haut du corps", ex: [
+      { id: "traction", name: "Tractions strictes", sets: 4, reps: "6", rpe: 8, motion: "pullup" }, { id: "militaire", name: "Développé militaire", sets: 4, reps: "5", kg: 45, rpe: 8, motion: "press" },
+      { id: "rowing", name: "Rowing barre", sets: 4, reps: "8", kg: 60, rpe: 8, motion: "row" }, { id: "curl", name: "Curl barre", sets: 3, reps: "10", kg: 30, rpe: 8, motion: "curl" }] }] },
+    { id: "demo:gainage", name: "Gainage", demo: true, sessions: [{ id: "s", name: "Gainage", ex: [
+      { id: "t2b", name: "Toes to bar", sets: 4, reps: "8", rpe: 8, motion: "t2b" }, { id: "hollow", name: "Hollow hold", sets: 4, reps: "30 s", rpe: 7, motion: "hollow" },
+      { id: "planche", name: "Planche lestée", sets: 3, reps: "40 s", rpe: 7, plate: 20, motion: "plank" }] }] },
+    { id: "demo:pre", name: "Pré-haltéro", demo: true, sessions: [{ id: "s", name: "Pré-haltéro", ex: [
+      { id: "sbalance", name: "Snatch balance", sets: 4, reps: "3", kg: 50, rpe: 7, motion: "sbalance" }, { id: "ohs", name: "Overhead squat", sets: 4, reps: "4", kg: 45, rpe: 7, motion: "ohs" },
+      { id: "pfs", name: "Pause front squat", sets: 4, reps: "3", kg: 80, rpe: 8, motion: "pfs" }, { id: "tirage", name: "Tirage snatch", sets: 4, reps: "3", kg: 65, rpe: 8, motion: "pull" }] }] }
+  ];
+
+  /* ---------- sources de séances ---------- */
+  const title = s => ((s.t || "") + ((s.t || "").endsWith("-") ? "" : " ") + (s.t2 || "")).trim();
+  const cap = s => { s = String(s || ""); return s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+  /* dernière charge notée pour un exercice (semaine courante, sinon la plus récente) */
+  function lastLoad(progress, wk, sid, k) {
+    progress = progress || {};
+    const weeks = Object.keys(progress || {}).filter(x => /^w\d+$/.test(x)).sort((a, b) => +b.slice(1) - +a.slice(1));
+    const order = ["w" + wk].concat(weeks.filter(x => x !== "w" + wk));
+    for (const w of order) {
+      const l = (((progress[w] || {})[sid] || {})[k] || {}).load;
+      if (Array.isArray(l)) for (let i = l.length - 1; i >= 0; i--) { const n = parseFloat(String(l[i]).replace(",", ".")); if (isFinite(n) && n > 0) return n; }
+    }
+    return null;
+  }
+  /* programmes des bibliothèques du profil → sources de la Salle */
+  function librarySources(programs, progress, weekOf) {
+    return (programs || []).map(p => ({
+      id: "lib:" + p.id, name: cap(((p.title || "") + " " + (p.title2 || "")).trim()) || p.id,
+      sessions: (p.sessions || []).map(s => ({
+        id: s.id, name: cap(title(s)) || s.id,
+        ex: (s.blocks || []).flatMap(b => (b.ex || []).map(e => ({
+          id: e.k, name: e.name, sets: +e.sets || 3, reps: String(e.reps || "").split(" - ")[0], rpe: 8, motion: motionFor(e.name, e.anim),
+          kg: e.load ? lastLoad((progress || {})[p.id], weekOf ? weekOf(p.id) : 1, s.id, e.k) : null, free: !!e.load
+        })))
+      })).filter(s => s.ex.length)
+    })).filter(p => p.sessions.length);
+  }
+  /* prochaine séance de la Programmation → source « Du jour » (blocs de force animés, le reste sur le tableau) */
+  function cycleSource(C, cycle, athlete, todayISO) {
+    if (!C || !cycle) return null;
+    let v; const log = (athlete && athlete.logs && athlete.logs[cycle.id]) || C.newLog();
+    try { v = C.weekView(cycle, log, todayISO); } catch (e) { return null; }
+    if (!v.nextId) return null;
+    const s = v.week.sessions.find(x => x.id === v.nextId); if (!s) return null;
+    const ex = [], board = [];
+    (s.blocks || []).forEach((b, i) => {
+      if (b.kind === "strength" && b.lift) {
+        const lines = C.strengthLines(cycle, athlete.maxes, b), top = lines.reduce((a, l) => (l.kg || 0) >= (a.kg || 0) ? l : a, lines[0] || {});
+        const sets = lines.reduce((a, l) => a + (+l.sets || 0), 0) || 3, name = ((cycle.lifts || {})[b.lift] || {}).name || b.title;
+        ex.push({ id: "b" + i, name, sets, reps: String(top.reps || ""), kg: top.kg || null, rpe: 8, motion: LIFT_MOTION[b.lift] || motionFor(name), free: !top.kg, fixed: true });
+        board.push({ t: name, s: lines.map(l => l.sets + " × " + l.reps + (l.kg ? " · " + String(l.kg).replace(".", ",") + " kg" : "")).join("  ").slice(0, 34), ex: "b" + i });
+      } else board.push({ t: b.title || b.kind, s: b.minutes ? b.minutes + " min" : "" });
+    });
+    return { id: "cycle", name: "Du jour", cycle: true, sessions: [{ id: s.id, name: s.title, ex, board, week: v.weekIndex + 1 }] };
+  }
+
+  /* ---------- dates ---------- */
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const parse = s => { const p = String(s).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2], 12); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const monday = s => { const d = parse(s); return addDays(s, -((d.getDay() + 6) % 7)); };
+
+  /* ---------- blob `salle` ---------- */
+  const newSalle = () => ({ v: 1, ready: {}, sessions: [], perWeek: 5 });
+  function norm(b) {
+    if (!b || typeof b !== "object") return newSalle();
+    return { v: 1, ready: b.ready && typeof b.ready === "object" ? b.ready : {}, sessions: Array.isArray(b.sessions) ? b.sessions : [], perWeek: +b.perWeek > 0 ? +b.perWeek : 5 };
+  }
+  function setReady(blob, dateISO, value, stamp) { const b = norm(blob); b.ready[dateISO] = { v: Math.max(0, Math.min(100, Math.round(value))), t: stamp || Date.now() }; return b; }
+  /* score du jour, sinon le dernier connu (today:false → à saisir) */
+  function readyFor(blob, dateISO) {
+    const b = norm(blob); if (b.ready[dateISO]) return { v: b.ready[dateISO].v, today: true, d: dateISO };
+    const days = Object.keys(b.ready).filter(d => d < dateISO).sort(); const d = days[days.length - 1];
+    return d ? { v: b.ready[d].v, today: false, d } : { v: 72, today: false, d: null };
+  }
+  function addSession(blob, e) {
+    const b = norm(blob); b.sessions = b.sessions.filter(x => !(x.d === e.d && x.src === e.src && x.s === e.s)); b.sessions.push(e); return b;
+  }
+  /* fusion de deux copies (appareil / serveur) : union des séances, score le plus récent par jour */
+  function mergeSalle(a, b) {
+    const A = norm(a), B = norm(b), out = newSalle(); out.perWeek = A.perWeek;
+    [B, A].forEach(x => Object.keys(x.ready).forEach(d => { const r = x.ready[d]; if (r && typeof r.v === "number" && (!out.ready[d] || (r.t || 0) >= (out.ready[d].t || 0))) out.ready[d] = r; }));
+    const seen = new Set(); [A, B].forEach(x => x.sessions.forEach(s => { const k = s.d + "|" + s.src + "|" + s.s; if (s && s.d && !seen.has(k)) { seen.add(k); out.sessions.push(s); } }));
+    out.sessions.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+    return out;
+  }
+
+  /* ---------- historique réel → bol ---------- */
+  /* jours où une séance a été faite : journal des bibliothèques, séances de la Programmation, séances de la Salle */
+  function historyDays(log, athlete, salle) {
+    const days = new Set();
+    (log || []).forEach(e => { if (e && e.d) days.add(e.d); });
+    Object.values((athlete && athlete.logs) || {}).forEach(l => { Object.values((l && l.done) || {}).forEach(d => { if (typeof d === "string") days.add(d.slice(0, 10)); }); Object.values((l && l.bonus) || {}).forEach(d => { if (typeof d === "string") days.add(d.slice(0, 10)); }); });
+    norm(salle).sessions.forEach(s => { if (s.d) days.add(s.d); });
+    return days;
+  }
+  /* séances prévues la semaine du lundi donné : celles du cycle qui la couvre, sinon l'objectif du profil */
+  function weekTarget(cycles, perWeek) {
+    return mon => {
+      for (const c of cycles || []) { if (!c || !c.start || !Array.isArray(c.weeks)) continue;
+        const i = Math.round((parse(mon) - parse(monday(c.start))) / 6048e5); if (i >= 0 && i < c.weeks.length) return (c.weeks[i].sessions || []).length || perWeek; }
+      return perWeek;
+    };
+  }
+  /* d : tenue · x : manquée (fissure) · g : rattrapée (or) · p : à venir ou avant l'historique (terre crue) */
+  function bowlSlots(o) {
+    const nW = o.weeks || 5, cur = monday(o.today), days = o.days || new Set(), since = o.since ? monday(o.since) : null;
+    const slots = [], weeks = [], cracks = []; let curDone = 0, curN = 0;
+    for (let w = nW - 1; w >= 0; w--) {
+      const mon = addDays(cur, -7 * w), n = Math.max(1, o.target ? o.target(mon) : 5); let c = 0;
+      for (let d = 0; d < 7; d++) if (days.has(addDays(mon, d))) c++;
+      const held = Math.min(c, n), start = slots.length, grace = !since || mon <= since;   // pas de fissure avant ni pendant la première semaine d'usage
+      for (let i = 0; i < n; i++) { if (i < held) slots.push("d"); else if (w === 0 || grace) slots.push("p"); else { slots.push("x"); cracks.push(start + i); } }
+      for (let e = 0; e < c - n && cracks.length; e++) slots[cracks.shift()] = "g";   // une séance en plus dore la plus ancienne fissure
+      weeks.push(n); if (w === 0) { curDone = held; curN = n; }
+    }
+    return { slots, weeks, held: slots.filter(s => s === "d" || s === "g").length, cracks: slots.filter(s => s === "x").length, cur: { done: curDone, n: curN } };
+  }
+
+  const API = { ZONES, zoneKey, adj, round25, setsFor, loadFor, plateFor, rpeFor, motionFor, DEMO, librarySources, cycleSource, lastLoad,
+    iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  root.PLSalle = API;
+
+  /* ======================= stockage ======================= */
+  if (typeof window === "undefined") return;
+  const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+  const key = pid => "perflab.p." + pid + ".salle", dirtyKey = pid => "perflab.p." + pid + ".salle.dirty";
+  const CLOUD_PROFILE = "moss";   // le compte Supabase de la Programmation est celui de ce profil
+  const cloud = pid => pid === CLOUD_PROFILE && typeof CycleStore !== "undefined" && CycleStore.isCloud() && !!CycleStore.user() && navigator.onLine !== false;
+  let pushing = Promise.resolve();
+  const Store = {
+    get: pid => norm(readLS(key(pid), null)),
+    save(pid, blob) { writeLS(key(pid), norm(blob)); writeLS(dirtyKey(pid), 1); return Store.flush(pid); },
+    /* envoie la copie locale si elle a changé ; les envois passent un par un */
+    flush(pid) {
+      pushing = pushing.then(async () => {
+        if (!readLS(dirtyKey(pid), 0) || !cloud(pid)) return;
+        try { await CycleStore.pushState("salle", Store.get(pid)); writeLS(dirtyKey(pid), 0); } catch (e) { }
+      });
+      return pushing;
+    },
+    /* Supabase fait foi : on lit, on fusionne avec ce que l'appareil a noté hors ligne, on renvoie si besoin */
+    async sync(pid) {
+      if (!cloud(pid)) return { blob: Store.get(pid), cloud: false };
+      try {
+        const remote = await CycleStore.pullState("salle"), local = Store.get(pid), merged = remote ? mergeSalle(local, remote) : local;
+        writeLS(key(pid), merged);
+        if (!remote || JSON.stringify(norm(remote)) !== JSON.stringify(merged)) { writeLS(dirtyKey(pid), 1); await Store.flush(pid); }
+        return { blob: merged, cloud: true };
+      } catch (e) { return { blob: Store.get(pid), cloud: false, offline: true }; }
+    },
+    isCloud: cloud
+  };
+  root.PLSalleStore = Store;
+  window.addEventListener("online", () => { try { if (typeof Backend !== "undefined") Store.flush(Backend.activeProfile()); } catch (e) { } });
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Planche iPhone</title>
+<!-- Trois écrans 390 × 844 côte à côte : tools/salle-phones.html?a=ex=pfs%26t=.4%26pane=recup&b=...&c=... -->
+<style>html,body{margin:0;background:#111}div{display:flex;gap:6px}iframe{border:0;display:block}</style><div id="g"></div>
+<script>
+const q = new URLSearchParams(location.search);
+["a", "b", "c", "d"].forEach(k => { if (!q.has(k)) return; const f = document.createElement("iframe"); f.width = 390; f.height = 844; f.src = "salle-shot.html?" + q.get(k); document.getElementById("g").appendChild(f); });
+</script>

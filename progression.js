@@ -146,7 +146,7 @@
   function mergeProfilesDoc(state, doc) {
     doc.profiles.forEach(pr => {
       const id = pr.id;
-      const cur = state[id] || { programs: [], progress: {}, weeks: {}, progression: {}, log: [], micro: null, cycle: null };
+      const cur = state[id] || { programs: [], progress: {}, weeks: {}, progression: {}, log: [], micro: null, cycle: null, salle: null };
       (pr.programs || []).forEach(p => {
         const i = cur.programs.findIndex(x => x.id === p.id);
         if (i >= 0) cur.programs[i] = p; else cur.programs.push(p);
@@ -159,6 +159,8 @@
       if (pr.micro)       cur.micro       = pr.micro;
       // programmation (max, séances faites, scores) : même règle de tolérance
       if (pr.cycle)       cur.cycle       = pr.cycle;
+      // salle 3D (récupération du jour, séances terminées) : même règle
+      if (pr.salle)       cur.salle       = pr.salle;
       state[id] = cur;
     });
     return state;

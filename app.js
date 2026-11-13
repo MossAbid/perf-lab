@@ -138,10 +138,12 @@ function route(){
   const v = app.querySelector(".view");
   if(v && h!==lastRoute) v.classList.add("enter");
   lastRoute = h;
-  keepAwake(/^(p\/|cf\/s\/)/.test(h));
+  keepAwake(/^(p\/|cf\/s\/|salle$)/.test(h));
 }
 function renderRoute(h){
+  leaveSalle();
   if(Backend.isCloud() && !Backend.user()){ renderAuth(); return; }
+  if(h==="salle"){ renderSalle(); return; }
   if(h==="add"){ renderAdd(); return; }
   if(h.startsWith("cf") && CF && CF.route(h)) return;
   if(h.startsWith("p/")){
@@ -151,6 +153,30 @@ function renderRoute(h){
   renderLibrary();
 }
 window.addEventListener("hashchange", route);
+
+/* ---- SALLE (mode 3D) ----
+   L'écran part tout de suite ; three.js et la scène (salle/salle.js) ne sont chargés qu'ici, à la demande.
+   Sources : séance du jour de la Programmation (profil Moss), programmes des bibliothèques du profil, exemples.
+   Le bol lit l'historique réel : journal des bibliothèques, séances de la Programmation, séances de la Salle. */
+let salleHandle=null;
+function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
+function renderSalle(){
+  setAccent("var(--cf-accent)");
+  app.innerHTML = `<div class="view salle" id="salle"><div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="#/">Retour à l'accueil</a></div></div>`;
+  const root=$("#salle"), S=window.PLSalle, St=window.PLSalleStore, pid=Backend.activeProfile();
+  const moss = !!CF && pid==="moss";
+  const cycles = moss ? CycleStore.getCycles() : [], athlete = moss ? CycleStore.getAthlete() : null;
+  const sources=[];
+  if(moss){ const cs=S.cycleSource(window.PLCycle, CycleStore.getCycle(), athlete, today()); if(cs && cs.sessions[0].ex.length) sources.push(cs); }
+  S.librarySources(LIBRARY, PROGRESS, getWeek).forEach(x=>sources.push(x));
+  const ctx = { profile:pid, sources,
+    getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
+    history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
+  import("./salle/salle.js").then(m=>{
+    if(!root.isConnected) return;
+    salleHandle = m.mount(root, ctx); window.PLSalleHandle = salleHandle;   // exposé pour les tests e2e
+  }).catch(()=>{ const l=root.querySelector('[data-el="loadmsg"]'); if(l) l.textContent="La salle n'a pas pu se charger. Elle a besoin du réseau la première fois ; ensuite elle marche hors ligne."; });
+}
 
 /* ---- AUTH ---- */
 function renderAuth(){
@@ -179,6 +205,9 @@ function renderAuth(){
 }
 
 /* ---- LIBRARY ---- */
+function salleMeta(){
+  try{ const r=window.PLSalle.readyFor(window.PLSalleStore.get(Backend.activeProfile()), today()); return r.today ? "Récupération "+r.v : "Récupération à saisir"; }catch(e){ return "Salle 3D"; }
+}
 function renderLibrary(){
   setAccent("var(--lib-accent)");
   const cloud = Backend.isCloud(), u = Backend.user();
@@ -225,6 +254,12 @@ function renderLibrary(){
     <main>
       <div class="lib">
         ${CF ? CF.libraryCard() : ""}
+        <a class="card" href="#/salle" data-salle>
+          <div class="tag">Mode 3D</div>
+          <div class="ct">Salle</div>
+          <div class="cb">Ta séance en volume : l'athlète, la barre chargée, ta récupération du jour et le bol de régularité.</div>
+          <div class="cmeta"><span>${esc(salleMeta())}</span></div>
+        </a>
         ${cards}
         <a class="card add" href="#/add" data-add>
           <div class="plus">＋</div>

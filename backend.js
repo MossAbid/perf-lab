@@ -360,7 +360,8 @@ const Backend = (() => {
         progression: readLS(Kp(p.id,"progression"), {}),
         log:         readLS(Kp(p.id,"log"), []),
         micro:       readLS(Kp(p.id,"micro"), null),
-        cycle:       readLS(Kp(p.id,"cycle"), null)
+        cycle:       readLS(Kp(p.id,"cycle"), null),
+        salle:       readLS(Kp(p.id,"salle"), null)
       }))
     };
   }
@@ -374,7 +375,8 @@ const Backend = (() => {
         progression: readLS(Kp(p.id,"progression"), {}),
         log:         readLS(Kp(p.id,"log"), []),
         micro:       readLS(Kp(p.id,"micro"), null),
-        cycle:       readLS(Kp(p.id,"cycle"), null)
+        cycle:       readLS(Kp(p.id,"cycle"), null),
+        salle:       readLS(Kp(p.id,"salle"), null)
       };
     });
     window.PLProgression.mergeProfilesDoc(state, doc);
@@ -390,6 +392,8 @@ const Backend = (() => {
       if(state[pid].micro) writeLS(Kp(pid,"micro"), state[pid].micro);
       // idem pour la programmation (blob athlète écrit par CycleStore)
       if(state[pid].cycle) writeLS(Kp(pid,"cycle"), state[pid].cycle);
+      // idem pour la Salle (score de récupération par jour, séances terminées en 3D)
+      if(state[pid].salle) writeLS(Kp(pid,"salle"), state[pid].salle);
     });
   }
 

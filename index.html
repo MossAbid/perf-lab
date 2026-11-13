@@ -22,13 +22,15 @@
   document.querySelector('meta[name="theme-color"]').content="#f6f5f1";
   document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default";}}catch(e){}</script>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="salle/salle.css">
 </head>
 <body>
 
 <div id="app"></div>
 
 <!-- ordre important : config → programmes par défaut → logique → client supabase → données → écrans → moteur
-     (cycle-ui.js avant app.js : boot() route dès le chargement) -->
+     (cycle-ui.js avant app.js : boot() route dès le chargement).
+     La salle 3D (salle/salle.js, three.js embarqué) n'est pas ici : app.js la charge à la demande sur #/salle. -->
 <script src="config.js"></script>
 <script src="programs.js"></script>
 <script src="progression.js"></script>
@@ -37,6 +39,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="backend.js"></script>
 <script src="cyclestore.js"></script>
+<script src="salle-data.js"></script>
 <script src="cycle-ui.js"></script>
 <script src="app.js"></script>
 </body>

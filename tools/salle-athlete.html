@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>Contrôle athlète</title>
+<style>html,body{margin:0;background:#8d949b}canvas{display:block}</style>
+<!-- Planche de contrôle de l'athlète : tools/salle-athlete.html?m=pfs,ohs&t=.4&az=.6&n=4 -->
+<script type="module">
+import * as T from "../salle/vendor/three.module.min.js";
+import { RoomEnvironment } from "../salle/vendor/RoomEnvironment.js";
+import { createAthlete } from "../salle/athlete.js";
+import { MOTIONS, solve, BODY } from "../salle/kin.js";
+const q = new URLSearchParams(location.search), list = (q.get("m") || "idle").split(","), ts = (q.get("t") || "0").split(",").map(Number);
+const az = +(q.get("az") || .7), pol = +(q.get("pol") || 1.25), r = +(q.get("r") || 3.4), ty = +(q.get("ty") || 1), dx = +(q.get("dx") || 1.5), dz = +(q.get("dz") || 0), W = innerWidth, H = innerHeight;
+const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping; document.body.appendChild(renderer.domElement);
+const scene = new T.Scene(); scene.background = new T.Color(0x8d949b);
+scene.environment = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .5;
+const key = new T.DirectionalLight(0xfff2e0, 2.4); key.position.set(2, 5, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -5, right: 5, top: 4, bottom: -2, near: .5, far: 14 }); key.shadow.bias = -.0004; scene.add(key);
+const floor = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: 0x6b7178, roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const cells = []; list.forEach(m => ts.forEach(t => cells.push([m, t])));
+const steel = new T.MeshStandardMaterial({ color: 0xb9c0c6, roughness: .3, metalness: .9 });
+cells.forEach(([m, t], i) => {
+  const a = createAthlete(), o = MOTIONS[m](t), S = solve(o); a.update(S, 1, 0); a.group.position.x = (i - (cells.length - 1) / 2) * dx; a.group.position.z = (i - (cells.length - 1) / 2) * dz; scene.add(a.group);
+  const bar = o.bar || (o.handMode === "grip" ? o.hands[0] : null);
+  if (bar) { const b = new T.Mesh(new T.CylinderGeometry(BODY.barR, BODY.barR, o.bar ? 1.4 : 1.2, 16), steel); b.rotation.z = Math.PI / 2; b.position.set(a.group.position.x, bar[1], bar[2]); b.castShadow = true; scene.add(b);
+    if (o.bar) [-.55 - .13, .55 + .13].forEach(x => { const p = new T.Mesh(new T.CylinderGeometry(.225, .225, .05, 32), new T.MeshStandardMaterial({ color: 0x2062c4, roughness: .6 })); p.rotation.z = Math.PI / 2; p.position.set(a.group.position.x + x, bar[1], bar[2]); p.castShadow = true; scene.add(p); }); }
+});
+const cam = new T.PerspectiveCamera(36, W / H, .05, 60);
+cam.position.set(r * Math.sin(pol) * Math.sin(az), ty + r * Math.cos(pol), r * Math.sin(pol) * Math.cos(az)); cam.lookAt(0, ty, 0);
+renderer.render(scene, cam); document.title = "ok";
+</script>

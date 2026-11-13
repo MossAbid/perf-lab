@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Contrôle salle</title>
+<style>html,body{margin:0;background:#121519}canvas{display:block}</style>
+<!-- Planche de contrôle de la salle : tools/salle-room.html?az=.62&pol=1.2&r=7&tx=0&ty=1.2&tz=0&q=high -->
+<script type="module">
+import * as T from "../salle/vendor/three.module.min.js";
+import { RoomEnvironment } from "../salle/vendor/RoomEnvironment.js";
+import { makeMaps } from "../salle/textures.js";
+import { createPlates } from "../salle/gear.js";
+import { createRoom } from "../salle/room.js";
+const q = new URLSearchParams(location.search), n = (k, d) => +(q.get(k) || d);
+const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; document.body.appendChild(renderer.domElement);
+const scene = new T.Scene(); scene.background = new T.Color(0x121519);
+scene.environment = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = n("env", .35);
+const t0 = performance.now(), room = createRoom(makeMaps(1024), createPlates()); room.setQuality(q.get("q") || "high"); scene.add(room.group);
+room.setBoard({ title: "Vendredi 13 novembre", sub: "Pré-haltéro · récupération 72", lines: [{ t: "Snatch balance", s: "4 × 3 · 50 kg", done: true }, { t: "Overhead squat", s: "4 × 4 · 45 kg", cur: true }, { t: "Pause front squat", s: "4 × 3 · 80 kg" }, { t: "Tirage snatch", s: "4 × 3 · 65 kg" }], foot: "Pleine charge · RPE cible 8" });
+room.tick(new Date());
+const cam = new T.PerspectiveCamera(n("fov", 40), innerWidth / innerHeight, .05, 60), az = n("az", .62), pol = n("pol", 1.2), r = n("r", 7), tg = new T.Vector3(n("tx", 0), n("ty", 1.2), n("tz", 0));
+cam.position.set(tg.x + r * Math.sin(pol) * Math.sin(az), tg.y + r * Math.cos(pol), tg.z + r * Math.sin(pol) * Math.cos(az)); cam.lookAt(tg);
+renderer.render(scene, cam); renderer.render(scene, cam);
+document.title = "ok " + Math.round(performance.now() - t0) + " ms, " + renderer.info.render.calls + " appels, " + renderer.info.render.triangles + " tri";
+console.log(document.title);
+</script>

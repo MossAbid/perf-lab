@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Planche de mouvements</title>
+<!-- Planche : plusieurs poses de la Salle côte à côte. tools/salle-sheet.html?poses=pfs:.4,ohs:.5&cols=4&az=1.35&pol=1.42&r=3.4&ty=1&w=420&h=480 -->
+<style>html,body{margin:0;background:#111}div{display:flex;flex-wrap:wrap}iframe{border:0;display:block}</style><div id="g"></div>
+<script>
+const q = new URLSearchParams(location.search), w = +(q.get("w") || 420), h = +(q.get("h") || 480), pass = ["az", "pol", "r", "ty", "tx", "tz", "theme", "q", "pane", "ready"].filter(k => q.has(k)).map(k => k + "=" + q.get(k)).join("&");
+(q.get("poses") || "pfs:.4").split(",").forEach(p => { const [ex, t] = p.split(":"), f = document.createElement("iframe"); f.width = w; f.height = h;
+  f.src = "salle-shot.html?ex=" + ex + "&t=" + t + (q.has("pane") ? "" : "&sheet=0") + "&" + pass; document.getElementById("g").appendChild(f); });
+</script>

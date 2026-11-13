@@ -1,0 +1,24 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Mesures Salle</title>
+<link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../salle/salle.css">
+<!-- Mesures de la Salle : temps de montage, images par seconde par niveau de rendu, appels de dessin.
+     python3 tools/serve.py 8741 puis  VERBOSE=1 DPR=3 node tools/e2e-run.mjs "http://localhost:8741/tools/salle-perf.html" 390 844
+     Chrome headless plafonne à 60 i/s : un 60 dit « tient la cadence sur cette machine », pas la marge restante. -->
+<body><div id="app"><div class="view salle" id="salle"></div></div><pre id="results"></pre>
+<script src="../salle-data.js"></script>
+<script type="module">
+const out = [], say = l => { out.push("E2E-PASS " + l); document.getElementById("results").textContent = out.join("\n"); };
+const S = window.PLSalle; let blob = S.setReady(S.newSalle(), S.iso(new Date()), 72);
+localStorage.setItem("perflab.salle.ui", JSON.stringify({ quality: "high", sound: 0 }));
+const ctx = { profile: "moss", sources: [], getSalle: () => blob, saveSalle: b => { blob = b; }, history: () => ({ days: new Set(), since: S.iso(new Date()), target: () => 5 }) };
+const t0 = performance.now(), m = await import("../salle/salle.js"), t1 = performance.now(), h = m.mount(document.getElementById("salle"), ctx);
+await h.ready; const t2 = performance.now(), d = h.debug; d.skipIntro(); d.select("pfs");
+say(`écran ${innerWidth} × ${innerHeight}, densité ${devicePixelRatio}`);
+say(`modules chargés en ${Math.round(t1 - t0)} ms, scène construite en ${Math.round(t2 - t1)} ms`);
+const fps = ms => new Promise(r => { let n = 0, worst = 0, last = performance.now(); const s = last; const f = () => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; n++; if (now - s < ms) requestAnimationFrame(f); else r({ fps: n / (now - s) * 1000, worst }); }; requestAnimationFrame(f); });
+for (const q of ["high", "mid", "low"]) {
+  d.setQuality(q, false); await fps(800);
+  const r = await fps(4000), c = document.querySelector(".sl-gl"), i = d.info();
+  say(`rendu ${q} : ${r.fps.toFixed(1)} i/s, pire image ${r.worst.toFixed(0)} ms, canvas ${c.width} × ${c.height}, ${i.render.calls} appels, ${i.render.triangles} triangles, ${i.memory.textures} textures`);
+}
+document.title = "E2E-ALL-PASS";
+</script></body></html>

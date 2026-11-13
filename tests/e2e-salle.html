@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Perf Lab — e2e Salle</title>
+<meta name="theme-color" content="#191917">
+<link rel="stylesheet" href="../app.css">
+<link rel="stylesheet" href="../salle/salle.css">
+<!-- Harnais e2e de la Salle 3D : charge la vraie app, entre dans #/salle et déroule le parcours.
+     Lancer :  python3 tools/serve.py 8741  (racine du repo) puis
+     node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"
+     (temps réel : en temps virtuel, l'horloge épuise son budget sans attendre les images de la scène)
+     → chaque ligne de #results commence par E2E-PASS ou E2E-FAIL. -->
+</head>
+<body>
+<div id="app"></div>
+<pre id="results"></pre>
+
+<script>
+  localStorage.clear();
+  window.confirm = () => true;
+  // toute erreur (console.error, exception, promesse rejetée) fait échouer le parcours
+  window.ERRS = [];
+  const ce = console.error; console.error = (...a) => { ERRS.push(a.map(x => x && x.stack || String(x)).join(" ")); ce.apply(console, a); };
+  addEventListener("error", e => ERRS.push("error : " + (e.message || e.type) + " " + (e.filename || (e.target && (e.target.src || e.target.href)) || "")), true);
+  addEventListener("unhandledrejection", e => ERRS.push("rejet : " + (e.reason && e.reason.stack || e.reason)));
+</script>
+<script src="../config.js"></script>
+<script>
+  window.CONFIG.CYCLE_SUPABASE_URL = ""; window.CONFIG.CYCLE_SUPABASE_ANON_KEY = "";   // le harnais reste en LOCAL
+</script>
+<script src="../programs.js"></script>
+<script src="../progression.js"></script>
+<script src="../cycle.js"></script>
+<script src="../backend.js"></script>
+<script src="../cyclestore.js"></script>
+<script src="../salle-data.js"></script>
+<script src="../cycle-ui.js"></script>
+<script src="../app.js"></script>
+
+<script>
+(async () => {
+  const out = [];
+  const ok = (name, cond) => { out.push((cond ? "E2E-PASS " : "E2E-FAIL ") + name); document.getElementById("results").textContent = out.join("\n"); };
+  const tick = (ms = 60) => new Promise(r => setTimeout(r, ms));
+  const frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
+  const goto = async h => { location.hash = h; await tick(); };
+  const until = async (f, ms = 20000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) return false; await tick(50); } return true; };
+  const q = s => document.querySelector(s), el = k => q(`[data-el="${k}"]`), act = k => q(`[data-act="${k}"]`);
+  const key = (node, k) => node.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  const S = window.PLSalle, St = window.PLSalleStore, today = S.iso(new Date()), pid = () => Backend.activeProfile();
+
+  try {
+    /* 1. accueil : carte Salle */
+    await goto("/"); await tick(200);
+    const card = q("a.card[data-salle]");
+    ok("accueil : carte « Salle » présente, vers #/salle", !!card && card.getAttribute("href") === "#/salle");
+    ok("accueil : la carte demande le score du jour", !!card && card.textContent.includes("Récupération à saisir"));
+
+    /* 2. montage */
+    window.PLSalleHandle = null;
+    card.click(); await tick();
+    ok("route #/salle : écran de chargement immédiat", !!q("#salle .sl-loading"));
+    ok("module chargé à la demande", await until(() => window.PLSalleHandle));
+    const H = window.PLSalleHandle; await H.ready;
+    const root = q("#salle"), d = H.debug;
+    ok("salle prête (scène construite, sans message d'échec)", !!d && root.dataset.ready === "1" && !el("loadmsg").textContent.includes("pas pu"));
+    const cv = q(".sl-gl");
+    ok("canvas dimensionné", !!cv && cv.width > 100 && cv.height > 100);
+    await frames(5);
+    ok("la scène se dessine (appels de rendu, triangles)", d.info().render.calls > 20 && d.info().render.triangles > 5000);
+    ok("intro : commandes en retrait", q(".sl-sheet").classList.contains("away"));
+    d.skipIntro(); await frames(2);
+    ok("intro passée : commandes affichées", !q(".sl-sheet").classList.contains("away"));
+    ok("sources : bibliothèques du profil + exemples", el("progs").querySelectorAll("[data-src]").length >= 4 && el("progs").querySelectorAll(".demo").length === 3);
+
+    /* 3. thermostat */
+    ok("exercice de démonstration sélectionné (pause front squat, 80 kg)", d.select("pfs") && q(".sl-exname").textContent === "Pause front squat");
+    const th = q(".sl-thermo");
+    key(th, "End"); await frames(2);
+    ok("thermostat à 100 : zone verte, charge pleine", el("rv").textContent === "100" && th.getAttribute("aria-valuenow") === "100" && q(".sl-exload").textContent.trim() === "80 kg");
+    const zVert = q(".sl-zname").textContent, keyHot = d.info && root.dataset.quality;
+    key(th, "Home"); await frames(2);
+    ok("thermostat à 0 : zone différente, charge réduite et ancienne charge barrée", el("rv").textContent === "0" && q(".sl-zname").textContent !== zVert && !!q(".sl-exload s") && !q(".sl-exload").textContent.trim().endsWith("80 kg"));
+    const setsLow = q(".sl-exmeta").textContent;
+    el("ovr").click(); await frames(2);
+    ok("« Garder la séance prévue » : charge d'origine rétablie", !q(".sl-exload s") && q(".sl-exload").textContent.trim() === "80 kg" && q(".sl-exmeta").textContent !== setsLow);
+    el("ovr").click();
+    for (let i = 0; i < 72; i++) key(th, "ArrowRight");
+    await tick(700);
+    const r = S.readyFor(St.get(pid()), today);
+    ok("score du jour enregistré dans le profil (72)", r.today && r.v === 72);
+    ok("blob rangé sous la clé du profil", !!localStorage.getItem("perflab.p." + pid() + ".salle"));
+
+    /* 4. séance : valider des séries */
+    q('.sl-seg [data-pane="seance"]').click(); await frames(2);
+    ok("onglet Séance affiché", !q('.sl-pane[data-p="seance"]').hidden && q('.sl-pane[data-p="recup"]').hidden);
+    ok("avant validation : terminer la séance impossible", act("finish").disabled && el("rpe").hidden);
+    const total = el("sets").querySelectorAll(".sl-disc").length;
+    act("validate").click(); await frames(3);
+    ok("série 1 validée : disque coché, RPE proposé, bouton sur la série 2", el("sets").querySelectorAll(".sl-disc.on").length === 1 && !el("rpe").hidden && act("validate").textContent.includes("série 2") && !act("finish").disabled);
+    el("rpe").querySelector('[data-rpe="8"]').click(); await frames(1);
+    ok("RPE ressenti retenu", el("rpe").querySelector('[data-rpe="8"]').getAttribute("aria-pressed") === "true");
+    ok("repos entre deux séries déclenché", d.state.restUntil > performance.now());
+    for (let i = 1; i < total; i++) act("validate").click();
+    await frames(3);
+    ok("toutes les séries validées : exercice terminé, bouton vers le suivant", el("sets").querySelectorAll(".sl-disc.on").length === total && act("validate").textContent.includes("Exercice suivant") && !!q('.sl-pill.done[data-ex="pfs"]'));
+    act("validate").click(); await frames(3);
+    ok("exercice suivant sélectionné (tirage snatch)", q(".sl-exname").textContent === "Tirage snatch");
+
+    /* 5. séance terminée → bol */
+    const held0 = +el("held").textContent;
+    act("finish").click(); await frames(3);
+    const b = S.norm(St.get(pid())), se = b.sessions[b.sessions.length - 1];
+    ok("séance enregistrée dans le profil (date, source, séries, RPE, récupération)", b.sessions.length === 1 && se.d === today && se.src === "demo:pre" && se.n === total && se.rpe === 8 && se.ready === 72);
+    ok("retour sur le bol de régularité", !q('.sl-pane[data-p="bol"]').hidden && d.state.pane === "bol");
+    ok("bol : un segment de plus est tenu", +el("held").textContent === held0 + 1);
+    ok("message de fin affiché", q(".sl-toast").classList.contains("show") && q(".sl-toast").textContent.includes("Séance"));
+    ok("séries remises à zéro après la séance", Object.keys(d.state.done).length === 0);
+
+    /* 6. outils : tableau, son, rendu, thème, clavier */
+    act("board").click(); await frames(2);
+    ok("tableau du jour : bouton enfoncé", act("board").getAttribute("aria-pressed") === "true" && d.state.board);
+    act("board").click();
+    q('.sl-seg [data-pane="recup"]').click(); await frames(1);
+    const q0 = act("quality").textContent; act("quality").click(); await frames(3);
+    ok("rendu : le réglage change et la scène continue de tourner", act("quality").textContent !== q0 && d.info().render.calls > 20);
+    const az = d.goal.az; cv.focus(); key(cv, "ArrowRight");
+    ok("caméra au clavier", d.goal.az > az);
+    document.documentElement.dataset.theme = "light"; await frames(3);
+    ok("thème clair suivi sans erreur", true);
+    delete document.documentElement.dataset.theme; await frames(2);
+    for (const m of ["traction", "militaire", "rowing", "curl", "t2b", "hollow", "planche", "sbalance", "ohs", "pfs", "tirage"]) { d.select(m); await frames(2); }
+    ok("les 11 mouvements du prototype s'enchaînent", q(".sl-exname").textContent === "Tirage snatch");
+
+    /* 7. sortie de route */
+    await goto("/"); await tick(200);
+    ok("sortie : salle démontée, accueil rendu", !q("#salle") && !q(".sl-gl") && !!q("a.card[data-salle]"));
+    ok("accueil : la carte affiche le score du jour", q("a.card[data-salle]").textContent.includes("Récupération 72"));
+    await frames(5);
+    /* aller-retour immédiat : démontage pendant le chargement */
+    await goto("salle"); await goto("/"); await tick(400);
+    ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
+    /* retour dans la salle : l'état du jour est relu */
+    window.PLSalleHandle = null; await goto("salle");
+    await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; window.PLSalleHandle.debug.skipIntro(); await frames(2);
+    ok("retour dans la salle : score du jour relu", el("rv").textContent === "72" && el("rlabel").textContent.includes("du jour"));
+    await goto("/"); await tick(200);
+
+    ok("aucune erreur console" + (ERRS.length ? " — " + ERRS.slice(0, 4).join(" | ") : ""), ERRS.length === 0);
+  } catch (e) {
+    out.push("E2E-FAIL exception : " + (e && e.stack || e));
+    if (ERRS.length) out.push("E2E-FAIL erreurs console : " + ERRS.slice(0, 4).join(" | "));
+  }
+  document.getElementById("results").textContent = out.join("\n");
+  document.title = out.every(l => l.startsWith("E2E-PASS")) ? "E2E-ALL-PASS" : "E2E-HAS-FAILURES";
+})();
+</script>
+</body>
+</html>
