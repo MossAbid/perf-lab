@@ -1,0 +1,69 @@
+# Status — Perf Lab salle 3D
+Date : 13/11/2026
+Branche : feature/salle-3d (non poussée, `main` inchangé)
+
+## Fait
+- **Intégration** : mode « Salle » (`#/salle`) accessible depuis une carte de l'accueil. Les écrans existants sont inchangés. three.js et la scène se chargent à l'ouverture de la Salle seulement : l'app reste utilisable pendant le chargement.
+- **Salle** : murs en parpaings, plateau en lames de bois, sol caoutchouc, fenêtre avec faisceau de lumière naturelle et poussière de craie, `RoomEnvironment` + PMREM, lumière principale à ombres + appoint. Équipement (12 en plus du plateau et du rig) : rack à squat avec J-hooks, banc, rangée d'haltères, kettlebells, rameur, assault bike, wall balls, anneaux suspendus au rig, seau de craie, 2 arbres à disques, tableau blanc, horloge. Matériaux PBR (couleur, normales, rugosité) générés en canvas.
+- **Tableau blanc** : texture canvas rendue à partir de la séance réelle du jour (exercices, séries, charges ajustées, état de chaque exercice, score de récupération).
+- **Athlète** : humanoïde à maillage skinné généré en code, tenue sobre (tee, short, chaussures d'haltérophilie), sans visage. Doigts refermés sur la barre, tête et regard qui suivent le mouvement, respiration et micro-ajustements au repos, ombres de contact sous les pieds.
+- **Mouvements** : les 11 du prototype (snatch balance, overhead squat, pause front squat, tirage snatch, développé militaire, rowing, curl, tractions, toes to bar, hollow hold, planche lestée) + back squat, suspension, repli `idle` pour un exercice sans mouvement 3D. Correspondance exercice → mouvement par le nom de l'exercice, puis la clé `anim`, sinon `idle`.
+- **Barre** : disques aux couleurs IWF avec le poids sur chaque face, chargement à ressort, flexion amortie pilotée par l'accélération verticale.
+- **Thermostat** : agit en direct sur la température et l'intensité de la lumière, les disques sur la barre (100 / 90 / 80 %), les séries, la cible RPE et le tempo. Interrupteur « Garder la séance prévue ».
+- **Séance** : validation des séries (craie, son de disques), RPE ressenti, repos animé entre les séries, fin de séance enregistrée dans l'historique.
+- **Bol kintsugi** : 25 segments sur 5 semaines, alimenté par l'historique réel (journal des bibliothèques, séances de la Programmation, séances de la Salle). Fissure noire si la séance est manquée, réparation dorée animée si elle est rattrapée, terre crue pour une séance à venir.
+- **Le reste** : intro 2D → 3D, sons Web Audio (ambiance de salle coupée par défaut, sur le bouton son), thème clair / sombre, qualité adaptative (élevé / moyen / léger, descend seule si les i/s chutent), `prefers-reduced-motion` (intro sautée, caméra sans dérive), caméra au clavier (flèches, plus / moins, zéro).
+- **Données** : score du jour et historique de la Salle dans un blob `salle` par profil, ajouté à l'export / import et à la fusion des sauvegardes. Synchronisé dans la table `state` (clé `salle`) avec le compte de la Programmation pour le profil Moss. Aucun changement de `schema.sql`, `mergeDefaults()` intact.
+- **Hors ligne** : cache `perflab-v28`, tous les fichiers de la Salle dans `SHELL`.
+- **Tests** :
+  - `tests/salle-kin.test.mjs` 13/13 : ce qu'un œil d'haltérophile vérifierait (mains sur la barre, pas d'interpénétration barre / tête / cuisses / tibias, barre au-dessus du milieu du pied, centre de masse dans la base d'appui, timing hanches / genoux, talons, genoux dans l'axe, bras verrouillés) ;
+  - `tests/salle-data.test.js` 14/14 ;
+  - `tests/e2e-salle.html` 38/38 en 390 × 844 et 1280 × 800, dont « aucune erreur console » ;
+  - non-régression : les 6 suites existantes vertes, `tests/e2e.html` ALL-PASS.
+
+## Choix techniques et justification (athlète, three.js, build ou non)
+- **Athlète généré en code plutôt que glTF** : aucune licence à vérifier, quelques Ko au lieu de plusieurs Mo. Proportions calées sur ma propre cinématique (`salle/kin.js`, logique pure testée en Node), ce qui garantit les mains sur la barre et l'absence d'interpénétration. Un modèle externe aurait demandé un recalage os par os, sans garantie. Squelette à plat + os d'appoint à mi-rotation (avant-bras, épaules) pour des déformations lisses.
+- **Segments des bras** : 0,31 + 0,28 m (prototype : 0,29 + 0,33) et prise de snatch à 0,57 m. Sinon les coudes sont pliés au départ du tirage et le rack avant est faux.
+- **three.js 0.186.1 embarqué** dans `salle/vendor/`, version exacte, minifié avec esbuild, imports réécrits en relatif. Aucune dépendance à un CDN au moment de l'utilisation, la Salle marche hors ligne dès sa première ouverture.
+- **Pas de build** : le dépôt reste déployable tel quel sur GitHub Pages. La Salle est un module ES chargé par `import()`.
+- **Ni SSAO ni reflet planaire** : trop coûteux sur mobile. À la place, ombres de contact peintes et vernis sur le bois pour les réflexions légères.
+- **Écarts au brief** :
+  - cache v27 → v28 (le dépôt n'était pas en v2) ;
+  - polices Zen Kaku Gothic New, la DA actuelle de l'app (Anton / JetBrains Mono ne sont plus utilisées) ;
+  - les bibliothèques restant en LOCAL par choix d'architecture, la Salle de Souad reste locale, comme ses bibliothèques. Supabase fait foi pour le profil Moss.
+
+## Licences des assets
+Voir `ASSETS.md` : three.js et ses deux modules sous licence MIT, police sous OFL 1.1, tout le reste (athlète, pièce, équipement, textures, sons) est généré en code, sans fichier externe.
+
+## Mesures (i/s mobile simulé, poids des assets, temps de chargement)
+Chrome headless sur Mac M1, `tools/salle-perf.html` :
+
+| | Téléphone simulé (densité 3) | Desktop 1440 × 813 |
+|---|---|---|
+| i/s élevé / moyen / léger | 60 / 60 / 60 | 60 / 60 / 60 |
+| Pire image | 17 à 21 ms | 18 à 22 ms |
+| Appels de dessin (élevé → léger) | 193 → 69 | 231 → 88 |
+| Triangles (élevé → léger) | 210 000 → 53 000 | 258 000 → 74 000 |
+| Construction de la scène | ~0,8 s | ~0,5 s |
+
+- 60 i/s est le plafond de Chrome headless, pas une marge mesurée. La largeur ne descend pas sous 500 px en headless.
+- Poids de la Salle : 969 Ko brut, 262 Ko gzip (dont three.js 196 Ko). Coque existante : 75 Ko gzip.
+- Chargement en 4G : non mesuré. En théorie, ~340 Ko gzip au total à 1,5 Mo/s font moins de 1 s de transfert, plus ~1 à 2 s de construction sur iPhone. Estimation, pas une mesure.
+
+## Non fait / limites connues
+- Aucun test réel sur iPhone : i/s, temps de chargement et rendu Safari non vérifiés.
+- Sync Supabase de la Salle et mise à jour du service worker sur une installation existante : écrites et testées unitairement, jamais exécutées en vrai.
+- Rack avant : coudes encore un peu bas (limite géométrique des proportions). Épaules du tee un peu carrées au repos.
+- Pas d'occlusion ambiante (SSAO) ni de reflet planaire du sol.
+- La Salle illustre la séance de la Programmation mais ne la coche pas : elle se coche toujours dans « Ta semaine ».
+
+## À tester sur iPhone
+- Ouverture de la Salle depuis l'icône installée : temps de chargement, fluidité, niveau de rendu choisi automatiquement (bouton « Rendu »).
+- Thermostat au doigt, validation de séries, fin de séance puis bol.
+- Son (premier toucher nécessaire sur iOS), ambiance de salle.
+- Thème clair / sombre, mode avion après une première ouverture (hors ligne).
+- Profil Moss connecté : score et séance présents dans `state` clé `salle` après une séance.
+- Mise à jour depuis la v27 installée : la nouvelle coque arrive sans réinstaller.
+
+## Prochaine action proposée
+Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.
