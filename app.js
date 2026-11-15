@@ -164,6 +164,10 @@ window.addEventListener("hashchange", route);
    lit et se coche dans « Ta semaine », le seul journal.
    Le bol lit l'historique réel : journal des bibliothèques, séances de la Programmation. */
 let salleHandle=null;
+/* version du module de la Salle dans son URL : un navigateur qui garde un ancien salle.js en cache HTTP
+   (vu sur iPhone le 15/11, copie servie sans service worker) charge forcément le nouveau.
+   À changer à chaque modification de salle/salle.js (le service worker retrouve la copie hors ligne sans la requête). */
+const SALLE_V = "33";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
   setAccent("var(--cf-accent)");
@@ -188,7 +192,7 @@ function renderSalle(h){
   const ctx = { profile:pid, sources, back, block, move, pane: h==="salle/bol" ? "bol" : null,
     getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
     history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
-  import("./salle/salle.js").then(mod=>{
+  import("./salle/salle.js?v=" + SALLE_V).then(mod=>{
     if(!root.isConnected) return;
     salleHandle = mod.mount(root, ctx); window.PLSalleHandle = salleHandle;   // exposé pour les tests e2e
   }).catch(()=>{ const l=root.querySelector('[data-el="loadmsg"]'); if(l) l.textContent="La salle n'a pas pu se charger. Elle a besoin du réseau la première fois ; ensuite elle marche hors ligne."; });

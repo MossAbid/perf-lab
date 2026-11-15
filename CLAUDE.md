@@ -58,7 +58,7 @@ L'app réelle est une SPA unique (`index.html` + `app.js`), pas un multi-pages.
 - **Tests e2e** : `python3 tools/serve.py 8741` à la racine, puis `chrome --headless=new --virtual-time-budget=30000 --dump-dom "http://localhost:8741/tests/e2e.html"` → aucune ligne `E2E-FAIL` dans `#results`. (Avec `python3 -m http.server`, la file de 5 connexions fait échouer des scripts au hasard.)
 - **e2e de la Salle** : même serveur, puis `node tools/e2e-run.mjs "http://localhost:8741/tests/e2e-salle.html"` (ajouter `1280 800` pour le desktop). Pas `--virtual-time-budget` : le temps virtuel n'attend pas `requestAnimationFrame` et la page s'arrête au montage. Mesures : `VERBOSE=1 DPR=3 node tools/e2e-run.mjs "http://localhost:8741/tools/salle-perf.html" 390 844`.
 - **Vérifier un cycle** : `node tools/validate-cycle.js content/cycle-1.json`.
-- Après une modification de la coque (`index.html`, `app.css`, `app.js`, `backend.js`, `config.js`, `programs.js`, `progression.js`, `cycle.js`, `cyclestore.js`, `cycle-ui.js`, icônes), incrémenter la constante `CACHE` dans `sw.js` (actuellement `perflab-v32`) **et** ajouter tout nouveau fichier au tableau `SHELL`.
+- Après une modification de la coque (`index.html`, `app.css`, `app.js`, `backend.js`, `config.js`, `programs.js`, `progression.js`, `cycle.js`, `cyclestore.js`, `cycle-ui.js`, icônes), incrémenter la constante `CACHE` dans `sw.js` (actuellement `perflab-v33`) **et** ajouter tout nouveau fichier au tableau `SHELL`. Après une modification de `salle/salle.js`, changer aussi `SALLE_V` dans `app.js` (version dans l'URL du module : sans service worker, Safari garde l'ancien en cache HTTP).
 
 ## Schéma des données
 Aucun fichier `.json` de schéma dans le dépôt :

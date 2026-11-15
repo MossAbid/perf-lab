@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v32";
+const CACHE = "perflab-v33";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -80,7 +80,7 @@ self.addEventListener("fetch", e=>{
   if(isCode && /\/salle\/|\/salle-data\.js$/.test(url.pathname)){
     const net = fetch(req.url, { cache:"no-cache" });
     e.waitUntil(store(req, net));
-    e.respondWith(net.catch(()=> caches.match(req)));
+    e.respondWith(net.catch(()=> caches.match(req, { ignoreSearch:true })));   // salle.js?v=… : même copie hors ligne
     return;
   }
   if(isCode){
