@@ -5,6 +5,9 @@
    - Le squelette est à plat (tous les os sont enfants du groupe) : chaque os reçoit sa position
      et son orientation directement de la cinématique inverse. Des os d'appoint à mi-rotation
      (épaule, coude, hanche, genou) et de torsion (avant-bras) gardent le volume aux articulations.
+   - Personnalisation (« Ton athlète », look de salle-data.js) : largeurs seulement (carrure, musculature,
+     taille), jamais les longueurs de segments, pour que la cinématique et les contacts restent exacts ;
+     teint, coupe et couleur de cheveux, barbe, couleurs de tenue, bandeau, ceinture, genouillères.
    ========================================================================== */
 import * as T from "./vendor/three.module.min.js";
 import { solve, REST, BODY as B, v } from "./kin.js";
@@ -81,8 +84,13 @@ function jointW(s, s0, hw, a, h, b) {
   return [[a, (1 - t) * (1 - wh)], [h, wh], [b, t * (1 - wh)]];
 }
 
-export function createAthlete(colors) {
-  const C = Object.assign({ skin: 0xD8C3AE, hair: 0x2A2522, tee: 0x2B3138, shorts: 0x16181B, shoe: 0xB8382C, sole: 0xEDEAE2, strap: 0x1B1D20 }, colors || {});
+export function createAthlete(look) {
+  const L0 = Object.assign({ skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
+    tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false }, look || {});
+  const C = { skin: L0.skin, hair: L0.hair, tee: L0.tee, shorts: L0.shorts, shoe: L0.shoe, sole: 0xEDEAE2, strap: 0x1B1D20, band: L0.shoe, belt: 0x2C221B, knee: 0x15171A };
+  /* largeurs : musculature (bras, jambes, poitrine), carrure (haut du tronc), taille (bas du tronc, bassin) */
+  const kM = .87 + .26 * L0.muscle, kB = .91 + .18 * L0.build, kW = .88 + .24 * L0.waist;
+  const kTorso = y => { const a = 1 + (kW - 1) + ((kB - 1) - (kW - 1)) * sm((y - .16) / .2), neck = 1 - sm((y - .49) / .05); return [1 + (a - 1) * neck, 1 + ((1 + (kW - 1) * .8 + (kM - 1) * .5 * sm((y - .16) / .2)) - 1) * neck]; };
   const S0 = solve(REST), R0 = S0.bones, J0 = S0.J;
 
   /* ---------- os ---------- */
@@ -106,6 +114,7 @@ export function createAthlete(colors) {
   const frame = n => { const b = R0[n], y = v.norm(b.y), x = v.norm(v.mad(b.x, y, -v.dot(b.x, y))); return { o: b.o, x, y, z: v.cross(x, y) }; };
   const skinL = new Geo(index), teeL = new Geo(index), shortsL = new Geo(index), shoeL = new Geo(index);
   const skinC = new Geo(index), teeC = new Geo(index), shortsC = new Geo(index);
+  const kneeL = new Geo(index), beltC = new Geo(index), bandC = new Geo(index);
   const P0 = J0.P, UX = [1, 0, 0], UY = [0, 1, 0], UZ = [0, 0, 1];
 
   /* jambe gauche */
@@ -113,11 +122,16 @@ export function createAthlete(colors) {
     const f = frame("thighL"), at = (s, off) => v.mad(v.mad(f.o, f.y, s), f.z, off || 0);
     const W = s => s < .16 ? (s < .03 ? [["pelvis", .5 - s * 6], ["hipHL", .5 + s * 3], ["thighL", Math.max(0, s * 3)]] : [["hipHL", sm((.16 - s) / .13) * .6], ["thighL", 1 - sm((.16 - s) / .13) * .6]])
       : s > .78 ? [["shinL", 1 - .5 * sm((s - .78) / .09)], ["footL", .5 * sm((s - .78) / .09)]] : jointW(s, B.thigh, .085, "thighL", "kneeHL", "shinL");
-    const ring = (s, ru, rw, off) => ({ c: at(s, off), u: f.x, w: f.z, ru, rw, W: W(s) });
+    const fL = s => 1 + (kM - 1) * (1 - sm((s - .62) / .18));
+    const ring = (s, ru, rw, off, k) => { const m = k == null ? fL(s) : k; return { c: at(s, off), u: f.x, w: f.z, ru: ru * m, rw: rw * m, W: W(s) }; };
+    const kS = 1 + (kM - 1) * .8;
     shortsL.tube([ring(-.04, .050, .056, .004), ring(-.035, .090, .098, .004), ring(.02, .096, .103, .004), ring(.08, .094, .100, .003), ring(.14, .090, .095, .002), ring(.19, .088, .092), ring(.222, .090, .094),
-      ring(.224, .082, .086), ring(.20, .078, .082)], { radial: 22 });
+      ring(.224, .082, .086), ring(.20, .078, .082)].map(r => ({ ...r, ru: r.ru / fL(0) * kS, rw: r.rw / fL(0) * kS })), { radial: 22 });
     skinL.tube([ring(.17, .074, .078), ring(.24, .074, .078, .001), ring(.32, .067, .070), ring(.39, .058, .061), ring(.44, .054, .057, -.006), ring(.49, .049, .052, .001),
       ring(.56, .051, .058, .012), ring(.63, .048, .055, .012), ring(.72, .040, .043, .007), ring(.80, .034, .037, .003), ring(.85, .032, .035), ring(.885, .032, .035)], { radial: 20 });
+    /* genouillères (manchons de 7 mm) */
+    if (L0.sleeves) { const kn = (s, ru, rw, off, d) => ring(s, ru + d / fL(s), rw + d / fL(s), off);
+      kneeL.tube([kn(.375, .059, .062, 0, .002), kn(.38, .059, .062, 0, .007), kn(.44, .054, .057, -.006, .007), kn(.49, .049, .052, .001, .007), kn(.535, .050, .056, .008, .007), kn(.54, .050, .056, .008, .002)], { radial: 20 }); }
   }
   /* chaussure gauche (haltérophilie : talon surélevé, sangle) */
   {
@@ -139,7 +153,8 @@ export function createAthlete(colors) {
       : s < .35 ? jointW(s, .29, .07, "uarmL", "elbHL", "farmL")
       : (() => { const q = Math.min(1, (s - .35) / .25) * 3, i = Math.min(2, Math.floor(q)), k = q - i, n = ["farmL", "tw1L", "tw2L", "wtwL"];
         const hw = sm((s - .585) / .05) * .5; return [[n[i], (1 - k) * (1 - hw)], [n[i + 1], k * (1 - hw)], ["handL", hw]]; })();
-    const ring = (s, ru, rw, off) => ({ c: at(s, off), u: f.x, w: f.z, ru, rw, W: W(s) });
+    const fA = s => 1 + (kM - 1) * (1 - sm((s - .40) / .18));
+    const ring = (s, ru, rw, off) => ({ c: at(s, off), u: f.x, w: f.z, ru: ru * fA(s), rw: rw * fA(s), W: W(s) });
     teeL.tube([ring(-.06, .028, .034), ring(-.04, .052, .058), ring(0, .059, .063), ring(.05, .058, .060), ring(.10, .056, .057), ring(.138, .055, .056), ring(.14, .050, .051)], { radial: 20, capA: true });
     skinL.tube([ring(.10, .045, .046), ring(.17, .047, .049, .004), ring(.24, .042, .043), ring(.29, .039, .041), ring(.33, .043, .042), ring(.38, .042, .040),
       ring(.46, .035, .034), ring(.54, .027, .030), ring(.60, .022, .028), ring(.625, .021, .028)], { radial: 18 });
@@ -167,8 +182,10 @@ export function createAthlete(colors) {
   {
     const W = p => { const y = p[1] - P0[1], side = p[0] < 0 ? "hipHL" : "hipHR", k = sm((Math.abs(p[0]) - .03) / .09) * sm((.03 - y) / .09) * .5;
       const wa = sm((y - .04) / .1) * .5; return [["pelvis", 1 - k - wa], [side, k], ["waist", wa]]; };
-    const ring = (y, rx, rz, zo) => ({ c: [0, P0[1] + y, zo || 0], u: UX, w: UZ, ru: rx, rw: rz, n: 2.6, W });
-    shortsC.tube([ring(-.112, .05, .06, -.004), ring(-.09, .122, .104, -.008), ring(-.04, .166, .120, -.010), ring(.02, .170, .122, -.008), ring(.07, .162, .116, -.004), ring(.11, .150, .106)], { radial: 28, capA: true, capB: true });
+    const kP = 1 + (kW - 1) * .6;
+    const ring = (y, rx, rz, zo) => ({ c: [0, P0[1] + y, zo || 0], u: UX, w: UZ, ru: rx * kP, rw: rz * kP, n: 2.6, W });
+    /* l'avant du bassin reste en retrait des cuisses : sinon il dessine un « slip » entre les jambes du short */
+    shortsC.tube([ring(-.112, .05, .05, -.012), ring(-.09, .122, .092, -.016), ring(-.04, .166, .110, -.016), ring(.02, .170, .122, -.008), ring(.07, .162, .116, -.004), ring(.11, .150, .106)], { radial: 28, capA: true, capB: true });
   }
   /* tronc (tee) */
   {
@@ -176,31 +193,60 @@ export function createAthlete(colors) {
       const sh = sm((Math.abs(p[0]) - .12) / .07) * sm((y - .38) / .08) * .4, side = p[0] < 0 ? "shHL" : "shHR";
       const nk = sm((y - .50) / .05) * .3;
       return [["pelvis", (1 - a)], ["waist", a * (1 - b)], ["chest", a * b * (1 - sh - nk)], [side, a * b * sh], ["neck", a * b * nk]]; };
-    const ring = (y, rx, rz, zo, n) => ({ c: [0, P0[1] + y, zo || 0], u: UX, w: UZ, ru: rx, rw: rz, n: n || 2.5, W });
+    const ring = (y, rx, rz, zo, n) => { const k = kTorso(y); return { c: [0, P0[1] + y, zo || 0], u: UX, w: UZ, ru: rx * k[0], rw: rz * k[1], n: n || 2.5, W }; };
+    /* ceinture de force (cuir, 7 cm) */
+    if (L0.belt) beltC.tube([ring(.042, .178, .129, -.004), ring(.046, .185, .136, -.004), ring(.112, .176, .128, -.001), ring(.116, .169, .121, -.001)], { radial: 32 });
     teeC.tube([ring(.022, .176, .127, -.004), ring(.06, .174, .125, -.002), ring(.10, .168, .120), ring(.16, .160, .114), ring(.22, .166, .117, .002), ring(.30, .184, .126, .006), ring(.37, .198, .131, .008),
       ring(.42, .206, .126, .004, 2.4), ring(.455, .206, .116, .002, 2.3), ring(.485, .196, .104, 0, 2.2), ring(.51, .168, .092, -.004, 2.1), ring(.53, .122, .080, -.006, 2.05), ring(.546, .082, .068, -.005, 2), ring(.556, .058, .058, -.004, 2)], { radial: 32 });
   }
   /* cou, tête, oreilles ; cheveux par couleur de sommet */
   {
     const skinA = hexA(C.skin), hairA = hexA(C.hair), hairRel = [hairA[0] / skinA[0], hairA[1] / skinA[1], hairA[2] / skinA[2]];
-    const col = p => { const y = p[1] - P0[1], z = p[2]; return (y > .792 - Math.max(0, z) * .22 || (z < -.012 && y > .70 - z * .35)) ? hairRel : [1, 1, 1]; };
+    const mix = (a, k) => [1 + (a[0] - 1) * k, 1 + (a[1] - 1) * k, 1 + (a[2] - 1) * k];
+    const HAIR = {
+      court: (y, z) => y > .792 - Math.max(0, z) * .22 || (z < -.012 && y > .70 - z * .35),
+      degrade: (y, z) => y > .80 - Math.max(0, z) * .2 || (z < -.03 && y > .765 - z * .3),
+      ras: (y, z) => y > .792 - Math.max(0, z) * .22 || (z < -.012 && y > .70 - z * .35),
+      chignon: (y, z) => y > .788 - Math.max(0, z) * .22 || (z < -.012 && y > .70 - z * .35)
+    };
+    const hairK = L0.hairStyle === "ras" ? .35 : 1, inHair = HAIR[L0.hairStyle] || HAIR.court;
+    const beardK = { non: 0, courte: .55, pleine: 1 }[L0.beard] || 0;
+    const inBeard = (x, y, z) => (y > .642 && y < .714 && z > .028 - (y - .642) * .2 && !(y > .69 && y < .708 && z > .085 && Math.abs(x) < .02)) || (y >= .708 && y < .718 && z > .088 && Math.abs(x) < .032);
+    const col = p => { const y = p[1] - P0[1], z = p[2];
+      if (inHair(y, z)) return mix(hairRel, hairK);
+      if (beardK && inBeard(p[0], y, z)) return mix(hairRel, beardK);
+      return [1, 1, 1]; };
     const W = p => { const y = p[1] - P0[1]; if (y < .54) return [["chest", 1 - .5 * sm((y - .50) / .04)], ["neck", .5 * sm((y - .50) / .04)]];
       const t = sm((y - .57) / .08); return [["neck", 1 - t], ["head", t]]; };
     const ring = (y, rx, rz, zo) => ({ c: [0, P0[1] + y, zo || 0], u: UX, w: UZ, ru: rx, rw: rz, n: 2.15, W, col });
     skinC.tube([ring(.49, .050, .052, -.004), ring(.55, .050, .052, -.002), ring(.60, .048, .051, 0), ring(.628, .050, .058, .008), ring(.648, .060, .074, .014), ring(.672, .070, .087, .012),
       ring(.70, .076, .095, .007), ring(.73, .079, .100, .002), ring(.76, .080, .101, -.002), ring(.79, .077, .097, -.004), ring(.815, .069, .087, -.005), ring(.835, .055, .069, -.005), ring(.849, .033, .042, -.005)], { radial: 28, capB: true });
+    /* nez, arcades et sourcils (couleur des cheveux) : des traits sobres, pas un visage détaillé */
+    const HW = [["head", 1]], one = [1, 1, 1];
+    skinC.tube([[.745, .099, .006], [.728, .108, .010], [.712, .114, .012], [.703, .110, .010], [.699, .102, .006]].map(([y, z, r]) => ({ c: [0, P0[1] + y, z], u: UX, w: [0, 1, 0], ru: r * .9, rw: r, W: HW, col: one })), { radial: 10, capA: true, capB: true });
+    [-1, 1].forEach(sx => {
+      /* arcade : un relief couleur de peau à peine teinté, au-dessus de l'œil (pas un trait qui ferait des yeux fermés) */
+      const pts = [.014, .026, .038, .048].map(x => { const zz = .101 * Math.sqrt(Math.max(0, 1 - (x / .081) ** 2)) - .002; return [sx * x, P0[1] + .766 - (x - .028) * (x - .028) * 5, zz]; });
+      skinC.tube(pts.map((c, i) => ({ c, u: [0, 1, 0], w: UZ, ru: .0065, rw: .0045 * (i === 0 || i === 3 ? .6 : 1), W: HW, col: mix(hairRel, .22) })), { radial: 8, capA: true, capB: true });
+    });
+    if (L0.hairStyle === "chignon") skinC.tube([[-.092, .012], [-.098, .026], [-.112, .033], [-.128, .030], [-.142, .020], [-.149, .006]].map(([z, r]) => ({ c: [0, P0[1] + .80, z], u: UX, w: [0, 1, 0], ru: r, rw: r, W: HW, col: hairRel })), { radial: 14, capA: true, capB: true });
+    if (L0.band) bandC.tube([[.742, .001], [.745, .006], [.769, .006], [.772, .001]].map(([y, d]) => ({ c: [0, P0[1] + y, -.002], u: UX, w: UZ, ru: .080 + d, rw: .101 + d, n: 2.15, W: HW })), { radial: 28 });
     [-1, 1].forEach(sx => skinC.tube([.708, .716, .735, .752, .760].map((y, i) => ({ c: [sx * .079, P0[1] + y, -.004], u: UX, w: UZ, ru: [.004, .011, .013, .010, .004][i], rw: [.006, .016, .019, .015, .006][i], W: [["head", 1]] })), { radial: 8, capA: true, capB: true }));
   }
 
   const mat = (hex, rough, vc) => new T.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0, vertexColors: !!vc });
-  const MAT = { skin: mat(C.skin, .62, true), tee: mat(C.tee, .92), shorts: mat(C.shorts, .86), shoe: mat(0xffffff, .55, true) };
-  const BASE = { skin: new T.Color(C.skin), tee: new T.Color(C.tee), shorts: new T.Color(C.shorts), shoe: new T.Color(0xffffff) };
+  const MAT = { skin: mat(C.skin, .62, true), tee: mat(C.tee, .92), shorts: mat(C.shorts, .86), shoe: mat(0xffffff, .55, true),
+    band: mat(C.band, .9), belt: mat(C.belt, .5), knee: mat(C.knee, .8) };
+  const BASE = {}; for (const k in MAT) BASE[k] = MAT[k].color.clone();
   const meshes = [];
   const add = (list, m) => { const me = new T.SkinnedMesh(Geo.build(list), m); me.bind(skeleton, new T.Matrix4()); me.castShadow = true; me.receiveShadow = true; me.frustumCulled = false; group.add(me); meshes.push(me); };
   add([skinC, skinL, skinL.mirrored(index, swap)], MAT.skin);
   add([teeC, teeL, teeL.mirrored(index, swap)], MAT.tee);
   add([shortsC, shortsL, shortsL.mirrored(index, swap)], MAT.shorts);
   add([shoeL, shoeL.mirrored(index, swap)], MAT.shoe);
+  if (L0.sleeves) add([kneeL, kneeL.mirrored(index, swap)], MAT.knee);
+  if (L0.belt) add([beltC], MAT.belt);
+  if (L0.band) add([bandC], MAT.band);
 
   /* ---------- animation ---------- */
   const N = names.length, pos = new Float32Array(N * 3), quat = names.map(() => new T.Quaternion());

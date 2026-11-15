@@ -90,5 +90,8 @@ Pas encore fait : un lien « Suivre en 3D » pour les exercices des bibliothèqu
 - Puis, à la demande de Moss : plus aucune consigne de la Programmation dans la Salle (ni charges, ni séries, ni tableau du jour) ; le nom du mouvement seulement.
 - Cache v31.
 
+## Éditeur « Ton athlète » (niveau 1, 15/11)
+Demande de Moss : le mannequin faisait « ridicule ». Niveau 1 retenu (personnaliser le corps généré en code, pas de modèle externe) : carrure, musculature, tour de taille (largeurs seulement, la taille et les segments ne bougent pas), teint (6), coupe (court, dégradé, rasé, chignon), couleur de cheveux (5), barbe (sans, courte, pleine), nez et arcades au lieu de la tête lisse, couleurs de tee, short et chaussures (8), bandeau, ceinture, genouillères. Bassin du short corrigé (il dessinait un « slip » de face). Un athlète par profil dans le blob `salle`. Tests : salle-data 20, e2e-salle 57. Écran à valider sur iPhone avant d'aller plus loin.
+
 ## Prochaine action proposée
 Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.

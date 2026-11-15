@@ -207,6 +207,10 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
   il ne change jamais les charges (max × %) : il affiche une suggestion (version INT, marge…).
 - **Régularité** : anneau de 5 semaines en bas de *Ta semaine* (journal des bibliothèques + séances de
   la Programmation) ; il ouvre le bol kintsugi 3D (`#/salle/bol`). Fissure = séance manquée, or = rattrapée.
+- **Ton athlète** (`#/salle/avatar`, bouton silhouette de la Salle) : carrure, musculature, tour de taille,
+  teint, coupe et couleur de cheveux, barbe, couleurs de la tenue, bandeau, ceinture, genouillères ; aperçu
+  en direct (au repos, squat, bras tendus). La taille ne change pas : elle garde les mouvements exacts. Un
+  athlète par profil, enregistré avec le reste de la Salle.
 - **Vitrine** (carte « Salle » de l'accueil, `#/salle`) : séance du jour à regarder et exemples ; sur les
   exemples, le thermostat règle lumière, disques et tempo. three.js et la scène ne se chargent qu'à
   l'ouverture (≈ 260 Ko compressés, puis en cache : hors ligne).
@@ -221,4 +225,4 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v33`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v34`).

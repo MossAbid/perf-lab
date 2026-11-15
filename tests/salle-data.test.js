@@ -104,6 +104,18 @@ t("fiche mouvement → démo 3D si le mouvement est animé, sinon rien", () => {
   assert.equal(S.moveSource(cycle, "wall_ball"), null); assert.equal(S.moveSource(cycle, "inconnu"), null); assert.equal(S.moveSource(null, "back_squat"), null);
 });
 
+t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le blob, le plus récent l'emporte", () => {
+  assert.deepStrictEqual(S.lookOf(S.newSalle()), S.DEFAULT_LOOK);
+  const l = S.normLook({ skin: "#7E4E33", muscle: 3, build: -1, waist: "x", hairStyle: "crête", beard: "pleine", tee: "#123456", belt: true, sleeves: "oui" });
+  assert.equal(l.skin, "#7e4e33"); assert.equal(l.muscle, 1); assert.equal(l.build, 0); assert.equal(l.waist, .5);
+  assert.equal(l.hairStyle, "court", "coupe inconnue → défaut"); assert.equal(l.beard, "pleine"); assert.equal(l.tee, S.DEFAULT_LOOK.tee, "couleur hors palette refusée");
+  assert.equal(l.belt, true); assert.equal(l.sleeves, false);
+  const a = S.setAvatar(S.newSalle(), { tee: "#b8382c" }, 10), b = S.setAvatar(S.newSalle(), { tee: "#2f5d8c" }, 20);
+  assert.equal(S.mergeSalle(a, b).avatar.tee, "#2f5d8c"); assert.equal(S.mergeSalle(b, a).avatar.tee, "#2f5d8c");
+  assert.equal(S.mergeSalle(S.newSalle(), S.newSalle()).avatar, undefined);
+  assert.equal(S.lookOf(JSON.parse(JSON.stringify(a))).tee, "#b8382c", "le look survit à l'export JSON");
+});
+
 t("repos : « 2 min », « 90 s », « 2-3 min », « 1 min 30 » → secondes", () => {
   assert.deepStrictEqual(["2 min", "90 s", "2-3 min", "1 min 30", "3'", "1,5 min", "", "libre", "45"].map(S.restSeconds), [120, 90, 120, 90, 180, 90, null, null, 45]);
 });

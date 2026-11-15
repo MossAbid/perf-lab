@@ -78,7 +78,7 @@
     d.skipIntro(); await frames(2);
     ok("intro passée : commandes affichées", !q(".sl-sheet").classList.contains("away"));
     ok("vitrine sans cycle : les 3 exemples seulement (pas de programmes à suivre ici)", el("progs").querySelectorAll("[data-src]").length === 3 && el("progs").querySelectorAll(".demo").length === 3);
-    ok("vitrine : onglets Récupération, Mouvements, Régularité", [...root.querySelectorAll(".sl-seg button")].map(b => b.textContent).join("|") === "Récupération|Mouvements|Régularité");
+    ok("vitrine : onglets Récupération, Mouvements, Régularité", [...root.querySelectorAll(".sl-seg [data-pane]")].map(b => b.textContent).join("|") === "Récupération|Mouvements|Régularité");
     ok("vitrine : rien à cocher (ni série, ni fin de séance)", !act("validate") && !act("finish") && !el("rpe"));
 
     /* 3. thermostat sur un exemple : charges ajustées */
@@ -114,6 +114,27 @@
     ok("accueil : la carte affiche le score du jour", q("a.card[data-salle]").textContent.includes("Récupération 20"));
     await goto("salle"); await goto("/"); await tick(400);
     ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
+
+    /* éditeur « Ton athlète » : depuis la vitrine, aperçu en direct, enregistré par profil */
+    d = await mountSalle("salle"); d.skipIntro(); await frames(2);
+    ok("vitrine : bouton « Personnaliser ton athlète »", !!act("avatar"));
+    window.PLSalleHandle = null; act("avatar").click();
+    await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; await frames(3); d = window.PLSalleHandle.debug;
+    ok("éditeur : ouvert sur #/salle/avatar, retour vers la Salle, sans onglets de la vitrine", location.hash === "#/salle/avatar" && q(".sl-hud a").getAttribute("href") === "#/salle" && q(".sl-seg").hidden && !q('.sl-pane[data-p="avatar"]').hidden);
+    ok("éditeur : trois onglets Corps, Visage, Tenue", [...document.querySelectorAll("[data-avtab]")].map(b => b.textContent).join("|") === "Corps|Visage|Tenue");
+    const a0 = d.athlete, rng = q('input[data-k="muscle"]'); rng.value = "90"; rng.dispatchEvent(new Event("input", { bubbles: true })); await tick(150);
+    ok("musculature : l'athlète est reconstruit en direct", d.athlete !== a0 && d.look.muscle === .9);
+    q('[data-avtab="visage"]').click(); await frames(1);
+    q('[data-k="skin"][data-val="#7e4e33"]').click(); q('[data-k="beard"][data-val="pleine"]').click(); await tick(100);
+    ok("visage : teint et barbe choisis", d.look.skin === "#7e4e33" && d.look.beard === "pleine" && q('[data-k="skin"][data-val="#7e4e33"]').getAttribute("aria-checked") === "true");
+    q('[data-avtab="tenue"]').click(); await frames(1);
+    q('[data-tog="belt"]').click(); q('[data-k="tee"][data-val="#2f5d8c"]').click(); await tick(100);
+    ok("tenue : ceinture et tee bleu", d.look.belt === true && d.look.tee === "#2f5d8c" && d.athlete.MAT.belt.color.getHexString() === "2c221b");
+    ok("taille fixe : la cinématique ne change pas (mains sur la barre)", typeof d.athlete.update === "function");
+    await tick(700);
+    const saved = S.lookOf(St.get(pid()));
+    ok("enregistré dans le profil (blob salle)", saved.muscle === .9 && saved.skin === "#7e4e33" && saved.belt === true && saved.tee === "#2f5d8c");
+    await goto("/"); await tick(200);
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
     const t0 = new Date(), mon = S.addDays(today, -((t0.getDay() + 6) % 7));

@@ -162,12 +162,37 @@
   const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
   const monday = s => { const d = parse(s); return addDays(s, -((d.getDay() + 6) % 7)); };
 
+  /* ---------- athlète personnalisé (éditeur « Ton athlète ») ----------
+     La taille et les longueurs de segments ne changent pas (cinématique et contacts mains / barre / sol exacts) :
+     corps = largeurs seulement. Couleurs en "#rrggbb", choix parmi des listes fermées. */
+  const LOOK = {
+    skin: ["#f1d3bc", "#e2b596", "#c99572", "#a8714f", "#7e4e33", "#553522"],
+    hair: ["#1f1a17", "#4a3020", "#8a5a35", "#c9a06a", "#9a9a96"],
+    cloth: ["#2b3138", "#16181b", "#f2f0ea", "#b8382c", "#2f5d8c", "#3e6b4f", "#c9962e", "#6b3fa0"],
+    hairStyle: ["court", "degrade", "ras", "chignon"], beard: ["non", "courte", "pleine"]
+  };
+  const DEFAULT_LOOK = { skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
+    tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false };
+  function normLook(l) {
+    const o = { ...DEFAULT_LOOK }; if (!l || typeof l !== "object") return o;
+    const pick = (k, list) => { if (list.includes(String(l[k]).toLowerCase())) o[k] = String(l[k]).toLowerCase(); };
+    pick("skin", LOOK.skin); pick("hair", LOOK.hair); pick("hairStyle", LOOK.hairStyle); pick("beard", LOOK.beard);
+    ["tee", "shorts", "shoe"].forEach(k => pick(k, LOOK.cloth));
+    ["build", "muscle", "waist"].forEach(k => { const n = +l[k]; if (isFinite(n)) o[k] = Math.max(0, Math.min(1, Math.round(n * 100) / 100)); });
+    ["band", "belt", "sleeves"].forEach(k => { if (typeof l[k] === "boolean") o[k] = l[k]; });
+    return o;
+  }
+
   /* ---------- blob `salle` ---------- */
   const newSalle = () => ({ v: 1, ready: {}, sessions: [], perWeek: 5 });
   function norm(b) {
     if (!b || typeof b !== "object") return newSalle();
-    return { v: 1, ready: b.ready && typeof b.ready === "object" ? b.ready : {}, sessions: Array.isArray(b.sessions) ? b.sessions : [], perWeek: +b.perWeek > 0 ? +b.perWeek : 5 };
+    const o = { v: 1, ready: b.ready && typeof b.ready === "object" ? b.ready : {}, sessions: Array.isArray(b.sessions) ? b.sessions : [], perWeek: +b.perWeek > 0 ? +b.perWeek : 5 };
+    if (b.avatar && typeof b.avatar === "object") o.avatar = { ...normLook(b.avatar), t: +b.avatar.t || 0 };
+    return o;
   }
+  const lookOf = blob => normLook(norm(blob).avatar);
+  function setAvatar(blob, look, stamp) { const b = norm(blob); b.avatar = { ...normLook(look), t: stamp || Date.now() }; return b; }
   function setReady(blob, dateISO, value, stamp) { const b = norm(blob); b.ready[dateISO] = { v: Math.max(0, Math.min(100, Math.round(value))), t: stamp || Date.now() }; return b; }
   /* score du jour, sinon le dernier connu (today:false → à saisir) */
   function readyFor(blob, dateISO) {
@@ -184,6 +209,8 @@
     [B, A].forEach(x => Object.keys(x.ready).forEach(d => { const r = x.ready[d]; if (r && typeof r.v === "number" && (!out.ready[d] || (r.t || 0) >= (out.ready[d].t || 0))) out.ready[d] = r; }));
     const seen = new Set(); [A, B].forEach(x => x.sessions.forEach(s => { const k = s.d + "|" + s.src + "|" + s.s; if (s && s.d && !seen.has(k)) { seen.add(k); out.sessions.push(s); } }));
     out.sessions.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+    const av = [A.avatar, B.avatar].filter(Boolean).sort((x, y) => (y.t || 0) - (x.t || 0))[0];   // l'athlète modifié en dernier
+    if (av) out.avatar = av;
     return out;
   }
 
@@ -220,6 +247,7 @@
   }
 
   const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
+    LOOK, DEFAULT_LOOK, normLook, lookOf, setAvatar,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLSalle = API;

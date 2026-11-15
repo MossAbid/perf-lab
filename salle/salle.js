@@ -3,6 +3,8 @@
    ctx : { profile, sources, getSalle, saveSalle, syncSalle, history, back?, block? }
    Deux modes :
    - vitrine (#/salle) : récupération, mouvements à regarder, bol ; on n'y coche rien ;
+   - éditeur (#/salle/avatar) : « Ton athlète », corps / visage / tenue, aperçu en direct, enregistré dans le
+     blob `salle` du profil (PLSalle.setAvatar) ; l'athlète personnalisé apparaît dans tous les modes ;
    - démo (#/salle/b/<séance>/<bloc> depuis un bloc de force, #/salle/f/<mouvement> depuis une fiche) :
      l'athlète montre le mouvement, rien d'autre. Aucune consigne de la Programmation n'apparaît dans la
      Salle (ni séries, ni charges, ni tableau du jour : choix de Moss, 15/11) ; la barre est seulement
@@ -27,6 +29,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const raf = () => new Promise(r => requestAnimationFrame(r));
 const ICON = {
   back: '<path d="M15 5l-7 7 7 7"/>', target: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  me: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21v-1.5A6.5 6.5 0 0 1 11.5 13h1a6.5 6.5 0 0 1 6.5 6.5V21"/>',
   board: '<rect x="3" y="4" width="18" height="13" rx="1"/><path d="M8 21l4-4 4 4M7 9h7M7 12.5h10"/>',
   s0: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>', s1: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
   s2: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>'
@@ -57,6 +60,7 @@ async function run(root, ctx, h) {
     </div>
     <div class="sl-tools">
       <button class="sl-icon sl-glass" data-act="recenter" aria-label="Recentrer la vue">${svg("target")}</button>
+      ${ctx.block || ctx.avatar ? "" : `<button class="sl-icon sl-glass" data-act="avatar" aria-label="Personnaliser ton athlète">${svg("me")}</button>`}
       <button class="sl-icon sl-glass" data-act="board" aria-pressed="false" aria-label="Voir le tableau du jour">${svg("board")}</button>
       <button class="sl-icon sl-glass" data-act="sound"></button>
     </div>
@@ -82,6 +86,12 @@ async function run(root, ctx, h) {
       <div class="sl-row" role="radiogroup" aria-label="Séance" data-el="progs"></div>
       <div class="sl-row" aria-label="Mouvements" data-el="exs"></div>
       <p class="sl-note" data-el="snote"></p>
+    </section>
+    <section class="sl-pane sl-av" data-p="avatar" hidden>
+      <div class="sl-seg" role="tablist" aria-label="Personnalisation">
+        <button role="tab" data-avtab="corps" aria-selected="true">Corps</button><button role="tab" data-avtab="visage" aria-selected="false">Visage</button><button role="tab" data-avtab="tenue" aria-selected="false">Tenue</button>
+      </div>
+      <div data-el="avbody"></div>
     </section>
     <section class="sl-pane" data-p="bloc" hidden>
       <p class="sl-note" data-el="bnote"></p>
@@ -111,8 +121,9 @@ async function run(root, ctx, h) {
   const sources = (ctx.sources || []).concat(D.DEMO);
   let salle = ctx.getSalle();
   const r0 = D.readyFor(salle, today);
-  const BLK = !!ctx.block;
-  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : ctx.pane || "recup", board: false, restUntil: 0 };
+  const BLK = !!ctx.block, AV = !!ctx.avatar;
+  let look = D.lookOf(salle);
+  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : AV ? "avatar" : ctx.pane || "recup", board: false, restUntil: 0 };
   /* la séance du jour d'abord, sinon le dernier exemple regardé */
   let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
   if (BLK) { src = sources[0]; ses = src.sessions[0]; ex = ses.ex[0]; }
@@ -156,7 +167,7 @@ async function run(root, ctx, h) {
   const barbell = createBarbell(plates, maps, sfx); scene.add(barbell.group);
   const bowl = createBowl(); bowl.pivot.position.set(STATIONS.bowl.pos[0], .93, STATIONS.bowl.pos[2]); scene.add(bowl.pivot);
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
-  const athlete = createAthlete(); scene.add(athlete.group);
+  let athlete = createAthlete(look); scene.add(athlete.group);
   athlete.setInk(cssVar("--ink") || "#1E2328");
   bag.push(() => { athlete.dispose(); barbell.dispose(); bowl.dispose(); fx.dispose(); });
   /* ombres de contact sous les pieds */
@@ -176,7 +187,7 @@ async function run(root, ctx, h) {
   }
   function refreshBoard() {
     const z = zone(), d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-    if (src.cycle || BLK) { room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: "Perf Lab", lines: [], foot: "" }); return; }   // jamais la séance de la Programmation au tableau
+    if (src.cycle || BLK || AV) { room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: "Perf Lab", lines: [], foot: "" }); return; }   // jamais la séance de la Programmation au tableau
     const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: false, cur: e ? e === ex : false }; })
       : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: false, cur: e === ex }; });
     room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: src.name + (ses.name && ses.name !== src.name ? " · " + ses.name : "") + (ses.week ? " · semaine " + ses.week : ""), lines,
@@ -188,9 +199,11 @@ async function run(root, ctx, h) {
   const stationOf = () => info(ex).station, stationPos = () => V(STATIONS[stationOf()].pos);
   const cam = { az: Math.PI / 2, pol: Math.PI / 2 - .02, r: 5.2, target: new T.Vector3(0, 1, 0) }, goal = { az: .62, pol: 1.2, r: 4.4, target: new T.Vector3(0, 1, 0) };
   const viewStation = () => state.board ? "board" : state.pane === "bol" ? "bowl" : stationOf();
-  function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]); }
+  function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]);
+    if (AV && name === stationOf()) { goal.az = .35; goal.pol = 1.45; goal.r = 4.3; goal.target.y = .86; }   // éditeur : l'athlète en pied, de trois quarts face
+  }
   let exT = 0, popT = 1, curMotion = ex.motion, resting = false, frozen = null;
-  const intro = { t: reduce || BLK ? 1 : 0, start: null };   // en plein entraînement, pas d'intro
+  const intro = { t: reduce || BLK || AV ? 1 : 0, start: null };   // en plein entraînement, pas d'intro
   function updateLoads(silent) {
     const kg = barKg(ex); if (kg) barbell.setLoad(kg, silent); else if (barbell.load == null) barbell.setLoad(60, true);
     const pk = D.plateFor(ex, zone());
@@ -283,7 +296,7 @@ async function run(root, ctx, h) {
   function resize() {
     const w = root.clientWidth || window.innerWidth, h = root.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
     distMul = w / h < .75 ? 1.5 : w / h < 1.1 ? 1.2 : 1;
-    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (BLK ? .07 : .15)), w, h);
+    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (BLK ? .07 : AV ? .25 : .15)), w, h);
     camera.updateProjectionMatrix();
   }
   on(window, "resize", resize); resize();
@@ -330,7 +343,7 @@ async function run(root, ctx, h) {
   function renderHUD() {
     const z = zone(), kg = D.loadFor(ex, z), pk = D.plateFor(ex, z), L = $(".sl-exload");
     $(".sl-exname").textContent = ex.name;
-    L.hidden = $(".sl-exmeta").hidden = !!ex.fixed;   // Programmation : le nom du mouvement seulement
+    L.hidden = $(".sl-exmeta").hidden = !!ex.fixed || AV;   // Programmation : le nom du mouvement seulement
     if (ex.fixed) return;
     if (kg) L.innerHTML = (kg !== ex.kg ? "<s>" + fmt(ex.kg) + "</s>" : "") + fmt(kg) + " kg";
     else if (pk) L.innerHTML = (pk !== ex.plate ? "<s>" + ex.plate + "</s>" : "") + "Disque de " + pk + " kg";
@@ -367,6 +380,7 @@ async function run(root, ctx, h) {
   }
   function renderSession() {
     if (BLK) { renderBlock(); return; }
+    if (AV) { renderAvatar(); return; }
     const z = zone();
     el("progs").innerHTML = sources.map(s => `<button class="sl-chip${s.demo ? " demo" : ""}" role="radio" data-src="${esc(s.id)}" aria-checked="${s === src}">${esc(s.name)}</button>`).join("");
     el("exs").innerHTML = ses.ex.map(e => { const kg = D.loadFor(e, z);
@@ -387,6 +401,61 @@ async function run(root, ctx, h) {
     sheet.hidden = !part;
   }
 
+  /* ---------- éditeur « Ton athlète » ---------- */
+  const SKIN_N = ["Très clair", "Clair", "Mat", "Hâlé", "Brun", "Foncé"], HAIR_N = ["Noir", "Châtain foncé", "Châtain", "Blond", "Gris"];
+  const CLOTH_N = ["Anthracite", "Noir", "Blanc cassé", "Rouge", "Bleu", "Vert", "Or", "Violet"];
+  const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Chignon" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
+  const avState = { tab: "corps" };
+  const swatches = (k, list, names) => `<div class="sl-sw-row" role="radiogroup" aria-label="${esc(AVL[k])}">${list.map((c, i) =>
+    `<button class="sl-swatch" role="radio" data-k="${k}" data-val="${c}" aria-checked="${look[k] === c}" aria-label="${esc(names[i])}" style="--c:${c}"></button>`).join("")}</div>`;
+  const chips = (k, list, names) => `<div class="sl-row" role="radiogroup" aria-label="${esc(AVL[k])}">${list.map(v =>
+    `<button class="sl-chip" role="radio" data-k="${k}" data-val="${v}" aria-checked="${look[k] === v}">${esc(names[v])}</button>`).join("")}</div>`;
+  const slider = (k, lo, hi) => `<label class="sl-slider"><span class="sl-slab">${esc(AVL[k])}</span>
+    <input type="range" min="0" max="100" step="1" data-k="${k}" value="${Math.round(look[k] * 100)}" aria-valuetext="${esc(lo)} à ${esc(hi)} : ${Math.round(look[k] * 100)} %">
+    <span class="sl-sends"><span>${esc(lo)}</span><span>${esc(hi)}</span></span></label>`;
+  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Tee-shirt", shorts: "Short", shoe: "Chaussures" };
+  const AV_MOVES = [["idle", "Au repos"], ["bsq", "Squat"], ["ohs", "Bras tendus"]];
+  function renderAvatar() {
+    root.querySelectorAll("[data-avtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.avtab === avState.tab));
+    const t = avState.tab, lab = k => `<p class="sl-slab">${esc(AVL[k])}</p>`;
+    el("avbody").innerHTML = t === "corps"
+      ? `${slider("build", "Fine", "Large")}${slider("muscle", "Sec", "Massif")}${slider("waist", "Fine", "Épaisse")}
+         <p class="sl-slab">Aperçu</p><div class="sl-row" role="radiogroup" aria-label="Aperçu">${AV_MOVES.map(([m, n]) => `<button class="sl-chip" role="radio" data-move="${m}" aria-checked="${ex.motion === m}">${n}</button>`).join("")}</div>
+         <p class="sl-note">La taille reste fixe : c'est elle qui garde les mains sur la barre et les pieds au sol dans chaque mouvement.</p>`
+      : t === "visage"
+      ? `${lab("skin")}${swatches("skin", D.LOOK.skin, SKIN_N)}${lab("hairStyle")}${chips("hairStyle", D.LOOK.hairStyle, STYLE_N)}
+         ${lab("hair")}${swatches("hair", D.LOOK.hair, HAIR_N)}${lab("beard")}${chips("beard", D.LOOK.beard, BEARD_N)}`
+      : `${lab("tee")}${swatches("tee", D.LOOK.cloth, CLOTH_N)}${lab("shorts")}${swatches("shorts", D.LOOK.cloth, CLOTH_N)}${lab("shoe")}${swatches("shoe", D.LOOK.cloth, CLOTH_N)}
+         <p class="sl-slab">Accessoires</p><div class="sl-row">${[["band", "Bandeau"], ["belt", "Ceinture"], ["sleeves", "Genouillères"]].map(([k, n]) =>
+           `<button class="sl-chip" data-tog="${k}" aria-pressed="${!!look[k]}">${n}</button>`).join("")}</div>`;
+  }
+  let rebT = null, saveLookT = null; bag.push(() => { clearTimeout(rebT); clearTimeout(saveLookT); });
+  function rebuildAthlete() {
+    const old = athlete; athlete = createAthlete(look); athlete.setInk(cssVar("--ink") || "#1E2328"); athlete.group.position.copy(old.group.position);
+    if (backPlate) { old.group.remove(backPlate); athlete.group.add(backPlate); }
+    scene.add(athlete.group); scene.remove(old.group); old.dispose();
+    if (lastS) athlete.update(lastS, 0, 0);
+  }
+  function setLook(k, val, now) {
+    look = D.normLook({ ...look, [k]: val });
+    clearTimeout(rebT); rebT = setTimeout(rebuildAthlete, now ? 0 : 70);
+    clearTimeout(saveLookT); saveLookT = setTimeout(() => { salle = D.setAvatar(salle, look); ctx.saveSalle(salle); }, 500);
+  }
+  if (AV) {
+    const pane = root.querySelector('[data-p="avatar"]');
+    on(pane, "click", e => {
+      const tab = e.target.closest("[data-avtab]"), b = e.target.closest("[data-val],[data-tog],[data-move]");
+      if (tab) { sfx.unlock(); sfx.click(); avState.tab = tab.dataset.avtab; renderAvatar(); return; }
+      if (!b) return; sfx.unlock(); sfx.click();
+      if (b.dataset.move) { ex.motion = b.dataset.move; athlete.crossfade(.5); exT = 0; updateLoads(true); }
+      else if (b.dataset.tog) setLook(b.dataset.tog, !look[b.dataset.tog], true);
+      else setLook(b.dataset.k, b.dataset.val, true);
+      renderAvatar();
+    });
+    on(pane, "input", e => { const r = e.target.closest('input[type="range"]'); if (!r) return; setLook(r.dataset.k, +r.value / 100);
+      r.setAttribute("aria-valuetext", Math.round(+r.value) + " %"); });
+  }
+
   function renderBowl() {
     const b = bowlState; if (!b) return;
     el("held").textContent = b.held; el("heldlabel").textContent = "séances tenues sur " + b.slots.length + " en 5 semaines";
@@ -397,12 +466,13 @@ async function run(root, ctx, h) {
     if (BLK) p = "bloc";
     state.pane = p; state.board = false; act("board").setAttribute("aria-pressed", "false");
     root.querySelectorAll(".sl-pane").forEach(s => { s.hidden = s.dataset.p !== p; });
-    root.querySelectorAll(".sl-seg button").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === p));
+    root.querySelectorAll(".sl-seg [data-pane]").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === p));
     renderHUD(); goalTo(viewStation());
   }
-  root.querySelectorAll(".sl-seg button").forEach(b => on(b, "click", () => { sfx.unlock(); sfx.click(); showPane(b.dataset.pane); }));
+  root.querySelectorAll(".sl-seg [data-pane]").forEach(b => on(b, "click", () => { sfx.unlock(); sfx.click(); showPane(b.dataset.pane); }));
   function paintSound() { const b = act("sound"), lab = ["Son coupé", "Effets sonores activés", "Effets et ambiance de salle activés"][ui.sound]; b.innerHTML = svg("s" + ui.sound); b.setAttribute("aria-label", lab + ". Changer le son."); b.title = lab; }
   on(act("sound"), "click", () => { ui.sound = (ui.sound + 1) % 3; saveUI(); paintSound(); sfx.unlock(); sfx.refresh(); if (ui.sound) sfx.click(); toast(["Son coupé.", "Effets sonores.", "Effets et ambiance de salle."][ui.sound]); });
+  if (act("avatar")) on(act("avatar"), "click", () => { location.hash = "#/salle/avatar"; });
   on(act("recenter"), "click", () => { lastInput = performance.now(); goalTo(viewStation()); });
   on(act("board"), "click", () => { state.board = !state.board; act("board").setAttribute("aria-pressed", state.board); lastInput = performance.now(); goalTo(viewStation()); renderHUD(); });
   on(act("quality"), "click", () => { const order = ["auto", "high", "mid", "low"]; ui.quality = order[(order.indexOf(ui.quality) + 1) % 4]; saveUI(); setQuality(ui.quality === "auto" ? (ui.q || (mobile ? "mid" : "high")) : ui.quality, false); });
@@ -411,7 +481,7 @@ async function run(root, ctx, h) {
   if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 60px "Zen Kaku Gothic New"'), document.fonts.load('500 40px "Zen Kaku Gothic New"')]).then(() => { if (!h.dead) { plates.redraw(); room.redrawText(); } }).catch(() => { });
 
   /* ---------- départ ---------- */
-  if (BLK) { $(".sl-seg").hidden = true; root.classList.add("sl-blockmode"); snap = true; }   // caméra déjà en place : pas de travelling à l'ouverture
+  if (BLK || AV) { $(".sl-seg").hidden = true; root.classList.add(BLK ? "sl-blockmode" : "sl-avmode"); snap = true; }   // caméra déjà en place : pas de travelling à l'ouverture
   showPane(state.pane);
   paintSound(); renderRecup(); renderQuality(); renderHUD(); renderSession(); refreshBowl(false); refreshBoard(); updateLoads(true);
   goalTo(viewStation());
@@ -428,5 +498,5 @@ async function run(root, ctx, h) {
 
   h.debug = { get fps() { return perf.fps; }, get quality() { return quality; }, info: () => renderer.info, state, setReady, skipIntro, goal, showPane, setQuality,
     select: id => { for (const so of sources) for (const se of so.sessions) { const e = se.ex.find(x => x.id === id); if (e) { src = so; ses = se; selectExercise(e, true); return true; } } return false; },
-    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, demo };
+    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, demo, get look() { return look; }, get athlete() { return athlete; } };
 }

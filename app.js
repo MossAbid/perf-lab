@@ -161,13 +161,13 @@ window.addEventListener("hashchange", route);
    #/salle : vitrine (récupération, séance du jour à regarder, exemples, bol) ; on n'y coche rien.
    #/salle/b/<séance>/<bloc> : démo du mouvement d'un bloc de force, à sa charge écrite (bouton « Voir en 3D »
    de la séance) ; #/salle/f/<mouvement> : démo depuis une fiche mouvement. On n'y coche rien : la séance se
-   lit et se coche dans « Ta semaine », le seul journal.
+   lit et se coche dans « Ta semaine », le seul journal. #/salle/avatar : éditeur « Ton athlète » (par profil).
    Le bol lit l'historique réel : journal des bibliothèques, séances de la Programmation. */
 let salleHandle=null;
 /* version du module de la Salle dans son URL : un navigateur qui garde un ancien salle.js en cache HTTP
    (vu sur iPhone le 15/11, copie servie sans service worker) charge forcément le nouveau.
    À changer à chaque modification de salle/salle.js (le service worker retrouve la copie hors ligne sans la requête). */
-const SALLE_V = "33";
+const SALLE_V = "34";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
   setAccent("var(--cf-accent)");
@@ -175,8 +175,11 @@ function renderSalle(h){
   const moss = !!CF && pid==="moss";
   const cycle = moss ? CycleStore.getCycle() : null, cycles = moss ? CycleStore.getCycles() : [], athlete = moss ? CycleStore.getAthlete() : null;
   const m = /^salle\/b\/([^/]+)\/(\d+)$/.exec(h||""), f = /^salle\/f\/([^/]+)$/.exec(h||""), sources=[];
-  let block = null, move = null, back = "#/";
-  if(m){
+  let block = null, move = null, back = "#/", avatar = false;
+  if(h === "salle/avatar"){   // éditeur « Ton athlète »
+    avatar = true; back = "#/salle";
+    sources.push({ id:"avatar", name:"Ton athlète", sessions:[{ id:"a", name:"Ton athlète", ex:[{ id:"av", name:"Ton athlète", sets:1, reps:"", kg:null, rpe:8, motion:"idle", fixed:true }] }] });
+  } else if(m){
     const sid = decodeURIComponent(m[1]), i = +m[2], bs = cycle && S.blockSource(C, cycle, athlete, sid, i);
     if(!bs){ location.hash = moss ? "#/cf" : "#/"; return; }
     sources.push(bs); back = "#/cf/s/" + encodeURIComponent(sid); block = { sid, i };
@@ -189,7 +192,7 @@ function renderSalle(h){
   }
   app.innerHTML = `<div class="view salle" id="salle"><div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="${back}">${block ? "Retour à la séance" : "Retour à l'accueil"}</a></div></div>`;
   const root=$("#salle");
-  const ctx = { profile:pid, sources, back, block, move, pane: h==="salle/bol" ? "bol" : null,
+  const ctx = { profile:pid, sources, back, block, move, avatar, pane: h==="salle/bol" ? "bol" : null,
     getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
     history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
   import("./salle/salle.js?v=" + SALLE_V).then(mod=>{
