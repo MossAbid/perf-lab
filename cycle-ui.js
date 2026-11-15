@@ -457,7 +457,7 @@ const CycleUI = (() => {
     return null;
   }
 
-  /* lien « Suivre en 3D » d'un bloc de force (séance du cycle actif, mouvement animé dans la Salle) */
+  /* lien « Voir en 3D » d'un bloc de force : démo du mouvement dans la Salle, à la charge écrite */
   function salleHref(cycle, athlete, sid, i){
     const S = window.PLSalle, bs = S && S.blockSource(C, cycle, athlete, sid, i);
     return bs && bs.sessions[0].ex[0].motion !== "idle" ? "#/salle/b/" + encodeURIComponent(sid) + "/" + i : null;
@@ -480,7 +480,7 @@ const CycleUI = (() => {
       <div class="cf-lines">${rows}</div>
       ${b.rest ? `<div class="cf-rest">Repos : ${esc(b.rest)}</div>` : ""}
       ${b.notes ? `<div class="cf-text">${lines(b.notes)}</div>` : ""}
-      <div class="cf-links">${href3d ? `<a class="cf-flink cf-3d" href="${href3d}">Suivre en 3D</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>`
+      <div class="cf-links">${href3d ? `<a class="cf-flink cf-3d" href="${href3d}">Voir en 3D</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>`
         : lift.video ? `<a class="cf-video" href="${esc(lift.video)}" target="_blank" rel="noopener">▶ Vidéo · ${esc(lift.name)}</a>` : ""}</div>`;
   }
 
@@ -537,7 +537,7 @@ const CycleUI = (() => {
       const body = (b.kind === "strength" ? strengthBody(cycle, athlete, b, past ? null : salleHref(cycle, athlete, sid, i))
         : isMet ? metconBody(athlete, log, b, sid)
         : `<div class="cf-text">${lines(b.text)}</div>`) + movesHtml(cycle, b.moves);
-      return `<section class="cf-blk k-${esc(b.kind)}${st ? " done" : ""}">
+      return `<section class="cf-blk k-${esc(b.kind)}${st ? " done" : ""}${st && SS.just === i ? " just" : ""}">
         ${isMet ? `<div class="cf-bh" data-swipe="${i}">${head}</div>`
           : `<button class="cf-bh" data-block="${i}" data-swipe="${i}" aria-expanded="${open}">${head}<span class="cf-chev">${open ? "−" : "+"}</span></button>`}
         ${open ? `<div class="cf-bb">${body}</div>` : ""}
@@ -559,19 +559,20 @@ const CycleUI = (() => {
       <div class="cf-blocks">${blocks}</div>
       ${foot}`, sessBack, "cf-seance");
 
+    SS.just = null;
     app.querySelectorAll("[data-block]").forEach(btn => btn.onclick = () => {
       if(Date.now() < (SS.noClick || 0)) return;   // le relâché d'un swipe ne déplie pas le bloc
       const i = +btn.dataset.block;
       if(SS.open.has(i)) SS.open.delete(i); else SS.open.add(i);
       renderSession(sid, cid);
     });
-    /* swipe : glisser l'en-tête vers la droite tire un trait d'or depuis le filet ; passé le seuil, relâcher = coché.
-       Sur un bloc fait, glisser vers la gauche efface le trait. Le bloc coché se replie, le suivant s'ouvre. */
+    /* swipe : glisser l'en-tête vers la droite remplit le filet d'or au fil du geste ; passé le seuil, relâcher = coché.
+       Sur un bloc fait, glisser vers la gauche vide le filet. Le bloc coché se replie, le suivant s'ouvre. */
     const toggle = async i => {
       const a = CycleStore.getAthlete(), l = logFor(a, cycle);
       if(!C.toggleBlock(l, sid, i, nowStamp())) toast("Bloc remis à faire.");
       else {
-        SS.open.delete(i);
+        SS.open.delete(i); SS.just = i;   // le filet du bloc coché se remplit une fois, sans rejouer ensuite
         const next = C.nextBlock(f.s, l, sid, i);
         if(next >= 0){ if(f.s.blocks[next].kind !== "metcon") SS.open.add(next); SS.scrollTo = "blk" + next; }
         else if(C.blockProgress(f.s, l, sid).complete && !doneDate) SS.scrollTo = "done";
@@ -582,7 +583,7 @@ const CycleUI = (() => {
     app.querySelectorAll("[data-swipe]").forEach(h => {
       const i = +h.dataset.swipe, sec = h.closest(".cf-blk"), dir = sec.classList.contains("done") ? -1 : 1;
       let id = null, x0 = 0, y0 = 0, axis = null, armed = false;
-      const set = v => sec.style.setProperty("--dx", v + "px");
+      const set = (v, p) => { sec.style.setProperty("--dx", v + "px"); sec.style.setProperty("--p", p || 0); };
       const settle = () => { sec.classList.add("settle"); sec.classList.remove("swiping"); set(0); };
       h.addEventListener("pointerdown", e => { if(e.button) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; axis = null; armed = false; });
       h.addEventListener("pointermove", e => {
@@ -595,7 +596,7 @@ const CycleUI = (() => {
         }
         if(axis !== "x") return;
         const t = Math.min(110, h.getBoundingClientRect().width * .4), d = Math.max(0, mx * dir);
-        set((d <= t ? d : t + (d - t) * .3) * dir);   // résistance au-delà du seuil
+        set((d <= t ? d : t + (d - t) * .3) * dir, Math.min(1, d / t));   // résistance au-delà du seuil
         if((d >= t) !== armed){ armed = d >= t; sec.classList.toggle("armed", armed); }
       });
       const end = e => {
@@ -756,8 +757,9 @@ const CycleUI = (() => {
       max = `<div class="cf-fmax">${mx ? `Ton max : <b>${fmtKg(mx.kg)}</b> · ${ddmm(mx.d)}${mx.derived ? " · estimé" : ""}`
         : `Pas encore de max · <a href="#/cf/max">Saisis ton max</a>`}</div>`;
     }
-    const video = m.video ? `<a class="cf-vid" href="${esc(m.video)}" target="_blank" rel="noopener">▶ Voir la démonstration</a>
-      ${m.videoBy ? `<div class="cf-vby">Vidéo publique · ${esc(m.videoBy)}</div>` : ""}` : "";
+    const s3d = window.PLSalle && PLSalle.moveSource(cycle, id) ? `<a class="cf-flink cf-3d" href="#/salle/f/${encodeURIComponent(id)}">Voir en 3D</a>` : "";
+    const video = (m.video ? `<a class="cf-vid" href="${esc(m.video)}" target="_blank" rel="noopener">▶ Voir la démonstration</a>
+      ${m.videoBy ? `<div class="cf-vby">Vidéo publique · ${esc(m.videoBy)}</div>` : ""}` : "") + (s3d ? `<div class="cf-links">${s3d}</div>` : "");
     const steps = (m.progression || []).map(p => `<div class="cf-step ${esc(p.state)}">
       <span class="cf-dot">${p.state === "done" ? "✓" : ""}</span><span class="cf-stext">${esc(p.text)}</span>
       ${p.state === "current" ? `<span class="cf-here">Tu es ici</span>` : ""}</div>`).join("");

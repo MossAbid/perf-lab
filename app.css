@@ -31,7 +31,7 @@
   --ls-display:0; --ls-label:.03em;
   --lh-display:1.2;
   --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-base:15px; --fs-input:16px; --fs-md:17px;
-  --fs-lg:20px; --fs-h2:22px; --fs-xl:24px; --fs-title:28px; --fs-num:30px; --fs-hero:96px;
+  --fs-vk:14px; --fs-lg:20px; --fs-h2:22px; --fs-xl:24px; --fs-title:28px; --fs-num:30px; --fs-hero:96px;
   --lh-num:.9; --ls-num:-.02em;   /* grands chiffres : serrés */
   /* espacements : pas de 4 px (2 px pour les serrages), marge de page */
   --sp-0:2px; --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:40px;
@@ -39,9 +39,10 @@
   --bottom-space:110px;        /* place laissée sous le contenu (toast, barre d'accueil) */
   /* arrondis : nets */
   --r-chip:3px; --r-ctl:4px; --r-panel:6px; --r-pill:999px;
-  --vk-w:28px; --vk-min:96px;   /* colonne du type de bloc écrit à la verticale, et hauteur où il tient en entier */
+  --vk-w:32px; --vk-min:104px;   /* colonne du type de bloc écrit à la verticale, et hauteur où il tient en entier */
   --safe-b:env(safe-area-inset-bottom,0px);
   --safe-t:env(safe-area-inset-top,0px);
+  --swatch-dark:#191917; --swatch-sand:#d9c9ae; --swatch-light:#f6f5f1;   /* pastilles du choix de thème : le fond de chaque thème */
   color-scheme:dark;
 }
 /* mode clair (interrupteur de l'accueil) : papier et encre, l'or foncé en bronze pour rester lisible sur le blanc */
@@ -56,6 +57,20 @@
   --warn-bg:#f1e7d3;
   --info:#4a5e6e;
   --status-band:var(--ink);    /* si iOS garde l'heure en blanc, elle reste lisible sur une bande d'encre */
+  color-scheme:light;
+}
+/* mode sable : entre le clair et le sombre, papier kraft et encre brune ; l'or devient un brun ocre */
+:root[data-theme="sand"]{
+  --bg:#d9c9ae; --panel:#cfbea2; --panel2:#c5b396; --line:#b8a587;
+  --line-strong:#5f4c39;
+  --ink:#2a1f15; --muted:#4f3e2f;
+  --cf-accent:#62400f; --cf-accent-rgb:98,64,15;
+  --lib-accent:#62400f;
+  --on-accent:#f4ecdf;
+  --hot:#7d2317; --on-hot:#f4ecdf;
+  --warn-bg:#e6d9c2;
+  --info:#33495a;
+  --status-band:var(--ink);
   color-scheme:light;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -301,6 +316,13 @@ footer{color:var(--muted);font-size:var(--fs-xs);font-family:var(--f-label);lett
 /* ---- rappel de sauvegarde ---- */
 /* réglages de l'appareil, en pied d'accueil : interrupteur du mode clair */
 .prefs{margin-top:var(--sp-6);border-top:1px solid var(--line)}
+/* choix du thème (accueil) : trois pastilles, sombre · sable · clair */
+.themes{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:56px;color:var(--ink);font-size:var(--fs-base)}
+.themes [role="radiogroup"]{display:flex;gap:var(--sp-1);padding:var(--sp-1);border:1px solid var(--line);border-radius:var(--r-pill)}
+.themes button{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:44px;padding:0 var(--sp-3);border:0;border-radius:var(--r-pill);background:none;color:var(--muted);font-family:var(--f-label);font-size:var(--fs-xs);letter-spacing:var(--ls-label);cursor:pointer}
+.themes button[aria-checked="true"]{background:var(--panel2);color:var(--ink)}
+.themes .dot{width:14px;height:14px;border-radius:var(--r-pill);border:1px solid var(--line-strong)}
+.themes .dot.t-dark{background:var(--swatch-dark)} .themes .dot.t-sand{background:var(--swatch-sand)} .themes .dot.t-light{background:var(--swatch-light)}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);width:100%;min-height:56px;padding:0;border:0;background:none;color:var(--ink);font-family:var(--f-body);font-size:var(--fs-base);text-align:left;cursor:pointer}
 .switch .sw{position:relative;flex:none;width:46px;height:28px;border:1px solid var(--line-strong);border-radius:var(--r-pill);transition:background-color .2s,border-color .2s}
 .switch .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .2s,background-color .2s}
@@ -367,7 +389,7 @@ footer{color:var(--muted);font-size:var(--fs-xs);font-family:var(--f-label);lett
 .cf-bh{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;gap:var(--sp-3);width:100%;min-height:44px;cursor:pointer}
 div.cf-bh{cursor:default}
 /* dans le bouton (le type fait partie de son nom) mais posé dans la marge, sur toute la hauteur du bloc */
-.cf-vk,.blk-h .bl{position:absolute;left:0;top:0;bottom:0;width:var(--vk-w);padding-right:var(--sp-1);border-right:1px solid var(--line);writing-mode:vertical-rl;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-xs);letter-spacing:var(--ls-label);color:var(--muted)}
+.cf-vk,.blk-h .bl{position:absolute;left:0;top:0;bottom:0;width:var(--vk-w);padding-right:var(--sp-1);border-right:1px solid var(--line);writing-mode:vertical-rl;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-vk);letter-spacing:var(--ls-label);color:var(--muted)}
 .cf-bt{display:flex;flex-direction:column;flex:1;min-width:0}
 .cf-bt b{font-weight:var(--fw-medium);font-size:var(--fs-lg);line-height:1.3}
 .cf-bt small{font-size:var(--fs-xs);letter-spacing:var(--ls-label);color:var(--muted)}
@@ -376,18 +398,19 @@ div.cf-bh{cursor:default}
 .cf-flag{border:1px solid var(--info);color:var(--info)}
 .cf-flag-ceinture,.cf-belt{border:1px solid var(--warn);color:var(--warn)}
 .cf-bb{padding-top:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-3)}
-/* coche par bloc : glisser l'en-tête vers la droite tire un trait d'or depuis le filet ; passé le seuil, le filet se remplit */
+/* coche par bloc : glisser l'en-tête vers la droite remplit le filet vertical d'or au fil du geste (--p de 0 à 1) ;
+   passé le seuil, relâcher coche : le filet reste plein et le type du bloc passe à l'or. Aucun trait horizontal. */
 .cf-bh{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y;overflow:hidden}
 .cf-bh > :not(.cf-vk){transform:translateX(var(--dx,0px))}
 .cf-blk.settle .cf-bh > :not(.cf-vk){transition:transform .2s ease-out}
-.cf-blk::before{content:"";position:absolute;left:var(--vk-w);top:12px;height:3px;width:max(0px,var(--dx,0px));border-radius:var(--r-chip);background:var(--cf-accent);opacity:0;pointer-events:none}
-.cf-blk.swiping::before{opacity:.45}
-.cf-blk.armed::before{opacity:1}
-.cf-blk.settle::before{transition:width .2s ease-out,opacity .2s}
 .cf-blk::after{content:"";position:absolute;left:calc(var(--vk-w) - 2px);top:0;bottom:0;width:3px;border-radius:var(--r-chip);background:var(--cf-accent);transform:scaleY(0);transform-origin:top;transition:transform .2s ease-in;pointer-events:none}
-.cf-blk.armed::after,.cf-blk.done::after{transform:scaleY(1)}
-.cf-blk.armed::after{transition:transform .3s cubic-bezier(.4,.1,.3,1)}
-.cf-blk.done.armed::after{transform:scaleY(0);transform-origin:bottom}
+.cf-blk.done::after{transform:scaleY(1)}
+.cf-blk.swiping::after{transform:scaleY(var(--p,0));transition:none;opacity:calc(.35 + .65 * var(--p,0))}
+.cf-blk.done.swiping::after{transform:scaleY(calc(1 - var(--p,0)));transform-origin:bottom;opacity:1}
+.cf-blk.armed::after{transform:scaleY(1);opacity:1}
+.cf-blk.done.armed::after{transform:scaleY(0)}
+.cf-blk.just::after{animation:filet .5s cubic-bezier(.3,.7,.3,1)}
+@keyframes filet{0%{transform:scaleY(.6);opacity:.6}100%{transform:scaleY(1);opacity:1}}
 .cf-blk.armed .cf-vk{color:var(--cf-accent)}
 .cf-blk.done.armed .cf-vk{color:var(--muted)}
 .cf-blk.done .cf-vk{color:var(--cf-accent)}

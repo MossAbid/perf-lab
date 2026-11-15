@@ -3,9 +3,9 @@
    ctx : { profile, sources, getSalle, saveSalle, syncSalle, history, back?, block? }
    Deux modes :
    - vitrine (#/salle) : récupération, mouvements à regarder, bol ; on n'y coche rien ;
-   - bloc (#/salle/b/<séance>/<bloc>, ouvert depuis « Ta semaine ») : un bloc de force suivi série par
-     série, à la charge écrite ; la dernière série coche le bloc dans la séance (ctx.block.onDone).
-     « Ta semaine » reste le seul journal.
+   - démo (#/salle/b/<séance>/<bloc> depuis un bloc de force, #/salle/f/<mouvement> depuis une fiche) :
+     l'athlète montre le mouvement, à la charge écrite du bloc (choix parmi les charges de l'échelle).
+     On n'y suit rien : la séance se lit et se coche dans « Ta semaine ».
    Les données et les règles (thermostat, bol, correspondance des mouvements) viennent de
    salle-data.js (window.PLSalle) ; ici : rendu, caméra, animation, interface.
    ========================================================================== */
@@ -86,13 +86,8 @@ async function run(root, ctx, h) {
       <p class="sl-note" data-el="snote"></p>
     </section>
     <section class="sl-pane" data-p="bloc" hidden>
-      <ol class="sl-series" data-el="series" aria-label="Séries du bloc"></ol>
+      <div class="sl-row" role="radiogroup" aria-label="Charge sur la barre" data-el="loads"></div>
       <p class="sl-note" data-el="bnote"></p>
-      <div class="sl-bact">
-        <p class="sl-rest" data-el="rest" aria-live="polite"></p>
-        <button class="sl-primary" data-act="serie"></button>
-        <button class="sl-ghost" data-act="undo" disabled>Annuler la dernière série</button>
-      </div>
     </section>
     <section class="sl-pane" data-p="bol" hidden>
       <div class="sl-readout"><span class="sl-big" data-el="held"></span><span class="sl-label" data-el="heldlabel"></span></div>
@@ -120,21 +115,17 @@ async function run(root, ctx, h) {
   let salle = ctx.getSalle();
   const r0 = D.readyFor(salle, today);
   const BLK = !!ctx.block;
-  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : ctx.pane || "recup", board: false, restUntil: 0, restLeft: -1 };
+  const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : ctx.pane || "recup", board: false, restUntil: 0 };
   /* la séance du jour d'abord, sinon le dernier exemple regardé */
   let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
   if (BLK) { src = sources[0]; ses = src.sessions[0]; ex = ses.ex[0]; }
   const zone = () => D.adj(state.ready, state.override);
-  /* mode bloc : séries faites, gardées sur l'appareil pour la journée (une interruption ne fait rien perdre) */
-  const blkKey = BLK ? ctx.block.key + "|" + today : null, series = BLK ? D.seriesFor(ex, zone()) : [];
-  const blk = { n: BLK && ui.blk && ui.blk.k === blkKey ? Math.min(ui.blk.n || 0, series.length) : 0 };
-  const saveBlk = () => { ui.blk = { k: blkKey, n: blk.n }; saveUI(); };
-  const restSec = BLK ? D.restSeconds(src.block.rest) : null;
-  const doneOf = e => BLK && e === ex ? blk.n : 0;
-  const curSerie = () => series[Math.min(blk.n, series.length - 1)] || {};
+  /* démo : charges distinctes de l'échelle écrite, la plus lourde (série de travail) par défaut */
+  const loads = BLK && ex.series ? [...new Set(ex.series.map(x => x.kg).filter(k => k))] : [];
+  const demo = { kg: loads.length ? loads[loads.length - 1] : null };
   const info = e => MOTION_INFO[e.motion] || MOTION_INFO.idle;
   const usesBar = m => ["sbalance", "ohs", "pfs", "bsq", "pull", "press", "row", "curl"].includes(m);
-  const barKg = e => usesBar(e.motion) ? (BLK && curSerie().kg ? curSerie().kg : e.kg ? D.loadFor(e, zone()) : 40) : null;
+  const barKg = e => usesBar(e.motion) ? (BLK && demo.kg ? demo.kg : e.kg ? D.loadFor(e, zone()) : 40) : null;
   /* en quittant : le score saisi juste avant de sortir est gardé */
   bag.push(() => { if (state.readyToday) { const cur = D.readyFor(salle, today); if (!cur.today || cur.v !== state.ready) ctx.saveSalle(D.setReady(salle, today, state.ready)); } });
 
@@ -152,8 +143,9 @@ async function run(root, ctx, h) {
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(40, 1, .05, 60);
   const cssVar = n => getComputedStyle(root).getPropertyValue(n).trim();
-  const applyTheme = () => { const light = document.documentElement.dataset.theme === "light"; scene.background = new T.Color(cssVar("--bg") || "#191917"); scene.environmentIntensity = light ? .5 : .32; if (room) room.lights.hemi.intensity = hemiBase(); };
-  const hemiBase = () => document.documentElement.dataset.theme === "light" ? 1.25 : .95;
+  /* clair ou sable : tout thème posé sur <html> est clair */
+  const applyTheme = () => { const light = !!document.documentElement.dataset.theme; scene.background = new T.Color(cssVar("--bg") || "#191917"); scene.environmentIntensity = light ? .5 : .32; if (room) room.lights.hemi.intensity = hemiBase(); };
+  const hemiBase = () => document.documentElement.dataset.theme ? 1.25 : .95;
   let room = null;
   const pm = new T.PMREMGenerator(renderer), envScene = new RoomEnvironment(), env = pm.fromScene(envScene, .04).texture; scene.environment = env; pm.dispose(); bag.push(() => env.dispose());
   await raf(); if (h.dead) return;
@@ -188,8 +180,8 @@ async function run(root, ctx, h) {
   }
   function refreshBoard() {
     const z = zone(), d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-    const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: e ? BLK && e === ex && blk.n >= series.length : false, cur: e ? e === ex : false }; })
-      : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: doneOf(e) >= n, cur: e === ex }; });
+    const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: false, cur: e ? e === ex : false }; })
+      : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: false, cur: e === ex }; });
     room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: src.name + (ses.name && ses.name !== src.name ? " · " + ses.name : "") + (ses.week ? " · semaine " + ses.week : ""), lines,
       foot: (state.readyToday ? "Récupération " + state.ready + " · " : "Récupération à saisir · ") + (state.override ? "séance prévue conservée" : z.name.toLowerCase()) });
   }
@@ -251,7 +243,6 @@ async function run(root, ctx, h) {
     if (intro.start === null) intro.start = now;
     if (intro.t < 1) { intro.t = Math.min(1, (now - intro.start) / 3000); if (intro.t > .62) $(".sl-intro").classList.add("gone"); if (intro.t >= 1) introDone(); }
     const z = zone(), rest = now < state.restUntil;
-    if (BLK) tickRest(now);
     if (rest !== resting) { resting = rest; athlete.crossfade(.6); exT = 0; }
     const motion = rest ? "idle" : ex.motion;
     if (motion !== curMotion) curMotion = motion;
@@ -295,7 +286,7 @@ async function run(root, ctx, h) {
   function resize() {
     const w = root.clientWidth || window.innerWidth, h = root.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
     distMul = w / h < .75 ? 1.5 : w / h < 1.1 ? 1.2 : 1;
-    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * .15), w, h);
+    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (BLK ? .07 : .15)), w, h);
     camera.updateProjectionMatrix();
   }
   on(window, "resize", resize); resize();
@@ -343,10 +334,8 @@ async function run(root, ctx, h) {
     const z = zone(), kg = D.loadFor(ex, z), pk = D.plateFor(ex, z), L = $(".sl-exload");
     $(".sl-exname").textContent = ex.name;
     if (BLK) {
-      const c = curSerie(), fin = blk.n >= series.length;
-      L.textContent = c.kg ? fmt(c.kg) + " kg" : "Charge libre";
-      $(".sl-exmeta").textContent = fin ? "Bloc fait : " + series.length + " séries" : state.restLeft >= 0 ? "Repos " + clock(state.restLeft) + " · ensuite série " + (blk.n + 1)
-        : "Série " + (blk.n + 1) + " sur " + series.length + " · " + c.reps + " reps" + (c.pct ? " · " + fmt(c.pct) + " %" : "");
+      L.textContent = demo.kg ? fmt(demo.kg) + " kg" : usesBar(ex.motion) ? "Barre chargée" : "Poids du corps";
+      $(".sl-exmeta").textContent = ex.series ? ladderText(ex) : "Démo du mouvement";
       return;
     }
     if (kg) L.innerHTML = (kg !== ex.kg ? "<s>" + fmt(ex.kg) + "</s>" : "") + fmt(kg) + " kg";
@@ -388,59 +377,24 @@ async function run(root, ctx, h) {
     el("progs").innerHTML = sources.map(s => `<button class="sl-chip${s.demo ? " demo" : ""}" role="radio" data-src="${esc(s.id)}" aria-checked="${s === src}">${esc(s.name)}</button>`).join("");
     el("exs").innerHTML = ses.ex.map(e => { const kg = D.loadFor(e, z);
       return `<button class="sl-pill" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b><small>${e.series ? esc(ladderText(e)) : kg ? fmt(kg) + " kg" : e.plate ? "Disque" : "Poids du corps"}</small></button>`; }).join("");
-    el("snote").textContent = src.cycle ? "Ta séance du jour, à regarder. Pour la suivre série par série, ouvre-la dans « Ta semaine » : chaque bloc de force a son bouton « Suivre en 3D »."
+    el("snote").textContent = src.cycle ? "Ta séance du jour, à regarder. Elle se lit et se coche dans « Ta semaine », où chaque bloc de force a son bouton « Voir en 3D »."
       : "Exemple pour essayer la salle. Le thermostat règle la lumière, les disques et le tempo." + (ex.motion === "idle" ? " Ce mouvement n'a pas encore d'animation 3D." : "");
   }
   function pick(s) { src = s; ses = s.sessions[0]; selectExercise(ses.ex[0], true); }
   on(el("progs"), "click", e => { const b = e.target.closest("[data-src]"); if (!b) return; sfx.unlock(); sfx.click(); pick(sources.find(s => s.id === b.dataset.src)); });
   on(el("exs"), "click", e => { const b = e.target.closest("[data-ex]"); if (!b) return; sfx.unlock(); sfx.click(); selectExercise(ses.ex.find(x => x.id === b.dataset.ex), true); });
 
-  /* ---------- mode bloc : séries une à une, repos, coche dans « Ta semaine » ---------- */
+  /* ---------- démo : l'athlète montre le mouvement ; choix de la charge sur la barre ---------- */
+  const PARTIAL = { snatch: "tirage d'arraché", clean: "tirage d'épaulé", clean_and_jerk: "tirage d'épaulé", power_snatch: "tirage d'arraché", power_clean: "tirage d'épaulé" };
   function renderBlock() {
-    const fin = blk.n >= series.length;
-    el("series").innerHTML = series.map((x, i) => `<li class="${i < blk.n ? "done" : i === blk.n ? "cur" : ""}"${i === blk.n ? ' aria-current="step"' : ""}>
-      <span class="n">${i < blk.n ? "✓" : i + 1}</span><span class="r">${esc(x.reps)} reps</span><span class="k">${x.kg ? fmt(x.kg) + "<small> kg</small>" : "libre"}</span><span class="p">${x.pct ? fmt(x.pct) + " %" : ""}</span></li>`).join("");
-    const cur = el("series").querySelector(".cur"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
-    const btn = act("serie");
-    btn.textContent = fin ? "Retour à la séance" : "Série " + (blk.n + 1) + " faite";
-    act("undo").disabled = blk.n === 0;
-    el("bnote").textContent = fin ? "Bloc coché dans ta séance. Le metcon et les autres blocs se suivent dans « Ta semaine »."
-      : (src.block.rest ? "Repos indiqué : " + src.block.rest + ". " : "") + "La dernière série coche le bloc dans ta séance.";
-    if (state.restLeft < 0) el("rest").textContent = "";
+    el("loads").hidden = loads.length < 2;
+    el("loads").innerHTML = loads.map(k => `<button class="sl-chip" role="radio" data-kg="${k}" aria-checked="${k === demo.kg}">${fmt(k)} kg</button>`).join("");
+    const part = PARTIAL[ex.lift];
+    el("bnote").textContent = (part ? "L'animation montre la première partie du mouvement (" + part + "). " : "")
+      + (ctx.block ? "La séance se lit et se coche dans « Ta semaine »." : "Démo du mouvement. Fais glisser pour tourner autour, pince pour zoomer.");
   }
-  const clock = sec => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
-  function tickRest(now) {
-    const left = now < state.restUntil ? Math.ceil((state.restUntil - now) / 1000) : -1;
-    if (left === state.restLeft) return;
-    const was = state.restLeft; state.restLeft = left;
-    if (left >= 0) el("rest").textContent = "Repos " + clock(left);
-    else if (was >= 0) { el("rest").textContent = "Repos terminé : série " + (blk.n + 1) + "."; sfx.bell(); if (navigator.vibrate) { try { navigator.vibrate([60, 60, 60]); } catch (e) { } } }
-    renderHUD();
-  }
-  let doneBusy = false;
-  async function setDone(n) {
-    const wasFin = blk.n >= series.length; blk.n = Math.max(0, Math.min(series.length, n)); saveBlk();
-    const fin = blk.n >= series.length;
-    if (fin !== wasFin && ctx.block.onDone && !doneBusy) {
-      doneBusy = true;
-      try { await ctx.block.onDone(fin); toast(fin ? "Bloc coché dans ta séance." : "Bloc remis à faire dans ta séance."); }
-      catch (e) { toast("La coche n'a pas pu être enregistrée : coche le bloc dans ta séance."); }
-      doneBusy = false;
-    }
-    updateLoads(false); renderBlock(); renderHUD(); refreshBoard();
-  }
-  if (BLK) {
-    on(act("serie"), "click", () => {
-      sfx.unlock();
-      if (blk.n >= series.length) { location.hash = ctx.back || "#/cf"; return; }
-      if (lastS) { const sp = stationPos(); lastS.J.grip.forEach(h => fx.burst(new T.Vector3(h[0], h[1], h[2]).add(sp), 110, 1.2)); }
-      sfx.chalk(); sfx.clang();
-      const last = blk.n + 1 >= series.length;
-      state.restUntil = !last && !reduce ? performance.now() + (restSec || 4) * 1000 : 0;
-      setDone(blk.n + 1);
-    });
-    on(act("undo"), "click", () => { sfx.unlock(); sfx.click(); state.restUntil = 0; setDone(blk.n - 1); });
-  }
+  if (BLK) on(el("loads"), "click", e => { const b = e.target.closest("[data-kg]"); if (!b) return; sfx.unlock(); sfx.click(); demo.kg = +b.dataset.kg; updateLoads(false); renderBlock(); renderHUD(); });
+
   function renderBowl() {
     const b = bowlState; if (!b) return;
     el("held").textContent = b.held; el("heldlabel").textContent = "séances tenues sur " + b.slots.length + " en 5 semaines";
@@ -465,7 +419,7 @@ async function run(root, ctx, h) {
   if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 60px "Zen Kaku Gothic New"'), document.fonts.load('500 40px "Zen Kaku Gothic New"')]).then(() => { if (!h.dead) { plates.redraw(); room.redrawText(); } }).catch(() => { });
 
   /* ---------- départ ---------- */
-  if (BLK) { $(".sl-seg").hidden = true; root.classList.add("sl-blockmode"); }
+  if (BLK) { $(".sl-seg").hidden = true; root.classList.add("sl-blockmode"); snap = true; }   // caméra déjà en place : pas de travelling à l'ouverture
   showPane(state.pane);
   paintSound(); renderRecup(); renderQuality(); renderHUD(); renderSession(); refreshBowl(false); refreshBoard(); updateLoads(true);
   goalTo(viewStation());
@@ -482,5 +436,5 @@ async function run(root, ctx, h) {
 
   h.debug = { get fps() { return perf.fps; }, get quality() { return quality; }, info: () => renderer.info, state, setReady, skipIntro, goal, showPane, setQuality,
     select: id => { for (const so of sources) for (const se of so.sessions) { const e = se.ex.find(x => x.id === id); if (e) { src = so; ses = se; selectExercise(e, true); return true; } } return false; },
-    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, blk, series, endRest: () => { state.restUntil = performance.now(); } };
+    freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, demo };
 }

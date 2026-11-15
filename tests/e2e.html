@@ -90,25 +90,30 @@
     const idx = await (await fetch("../index.html", { cache: "no-store" })).text();
     ok("zoom autorisé (plus de user-scalable=no ni maximum-scale)", !/user-scalable\s*=\s*no|maximum-scale/.test(idx));
     ok("profil actif par défaut : Moss", Backend.activeProfile() === "moss");
-    /* mode clair : interrupteur sur l'accueil, réglage de l'appareil (hors des données des profils) */
-    const sw = () => document.getElementById("theme"), bodyBg = () => getComputedStyle(document.body).backgroundColor;
+    /* thème : sombre · sable · clair sur l'accueil, réglage de l'appareil (hors des données des profils) */
+    const opt = k => document.querySelector('[data-theme-opt="' + k + '"]'), bodyBg = () => getComputedStyle(document.body).backgroundColor;
     const rootBg = () => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-    ok("mode clair : interrupteur sur l'accueil, éteint par défaut", !!sw() && sw().getAttribute("role") === "switch"
-       && sw().getAttribute("aria-checked") === "false" && /Mode clair/.test(sw().textContent) && lum(bodyBg()) < .05);
-    ok("mode clair : interrupteur assez grand pour le pouce (44 px)", sw().getBoundingClientRect().height >= 44);
-    sw().click(); await tick();
+    ok("thème : trois choix sur l'accueil, sombre par défaut", document.querySelectorAll("#theme [role=radio]").length === 3
+       && opt("dark").getAttribute("aria-checked") === "true" && lum(bodyBg()) < .05);
+    ok("thème : choix assez grands pour le pouce (44 px)", [...document.querySelectorAll("#theme [role=radio]")].every(b => b.getBoundingClientRect().height >= 44));
+    opt("light").click(); await tick();
     ok("mode clair : fond papier, texte encre lisible", document.documentElement.dataset.theme === "light" && lum(bodyBg()) > .8
        && ratio(getComputedStyle(document.body).color, bodyBg()) >= 4.5);
     ok("mode clair : retenu sur l'appareil et après un nouveau rendu", localStorage.getItem("perflab.theme") === "light"
-       && (renderLibrary(), sw().getAttribute("aria-checked") === "true"));
+       && (renderLibrary(), opt("light").getAttribute("aria-checked") === "true"));
     ok("mode clair : couleur de barre du navigateur suivie", document.querySelector('meta[name="theme-color"]').content === rootBg());
     const head = idx.split("</head>")[0];
-    ok("mode clair : posé avant le premier rendu (index.html, avant app.css), barre iOS claire",
+    ok("thème : posé avant le premier rendu (index.html, avant app.css), barre iOS claire",
        head.includes("perflab.theme") && head.indexOf("perflab.theme") < head.indexOf('href="app.css"') && head.includes('"' + rootBg() + '"') && /"default"/.test(head));
     ok("mode clair : bande d'encre sous l'heure si iOS garde la barre translucide",
        getComputedStyle(document.body, "::before").backgroundColor === getComputedStyle(document.body).color);
-    ok("mode clair : hors de la sauvegarde des profils", !/theme/.test(JSON.stringify(Backend.exportAll())));
-    sw().click(); await tick();
+    opt("sand").click(); await tick();
+    const sandL = lum(bodyBg());
+    ok("mode sable : entre le sombre et le clair, texte lisible", document.documentElement.dataset.theme === "sand" && sandL > .3 && sandL < .8
+       && ratio(getComputedStyle(document.body).color, bodyBg()) >= 7 && localStorage.getItem("perflab.theme") === "sand");
+    ok("mode sable : couleur de barre suivie et posée avant le premier rendu", document.querySelector('meta[name="theme-color"]').content === rootBg() && head.includes('"' + rootBg() + '"'));
+    ok("thème : hors de la sauvegarde des profils", !/theme/.test(JSON.stringify(Backend.exportAll())));
+    opt("dark").click(); await tick();
     ok("mode sombre rétabli", !document.documentElement.dataset.theme && localStorage.getItem("perflab.theme") === null
        && lum(bodyBg()) < .05 && document.querySelector('meta[name="theme-color"]').content === rootBg());
 

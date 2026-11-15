@@ -98,6 +98,12 @@ t("bloc de force ouvert depuis Ta semaine : séance et bloc retrouvés, autres b
   assert.equal(S.blockSource(C, cycle, athlete, "inconnue", 1), null); assert.equal(S.blockSource(C, null, athlete, "w1s1", 1), null);
 });
 
+t("fiche mouvement → démo 3D si le mouvement est animé, sinon rien", () => {
+  const cycle = makeSampleCycle("2026-11-23");
+  const m = S.moveSource(cycle, "back_squat"); assert.equal(m.sessions[0].ex[0].motion, "bsq"); assert.equal(m.sessions[0].ex[0].kg, null);
+  assert.equal(S.moveSource(cycle, "wall_ball"), null); assert.equal(S.moveSource(cycle, "inconnu"), null); assert.equal(S.moveSource(null, "back_squat"), null);
+});
+
 t("repos : « 2 min », « 90 s », « 2-3 min », « 1 min 30 » → secondes", () => {
   assert.deepStrictEqual(["2 min", "90 s", "2-3 min", "1 min 30", "3'", "1,5 min", "", "libre", "45"].map(S.restSeconds), [120, 90, 120, 90, 180, 90, null, null, 45]);
 });

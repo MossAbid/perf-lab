@@ -14,11 +14,12 @@ const t = (name, fn) => { try { fn(); n++; console.log("  ✓ " + name); }
 /* :root (mode sombre) et :root[data-theme="light"] (mode clair) à part ; le reste = les règles, sans les @font-face */
 const rootBody = (css.match(/:root\s*\{([^}]*)\}/) || [])[1] || "";
 const lightBody = (css.match(/:root\[data-theme="light"\]\s*\{([^}]*)\}/) || [])[1] || "";
+const sandBody = (css.match(/:root\[data-theme="sand"\]\s*\{([^}]*)\}/) || [])[1] || "";
 const rules = css.replace(/:root(\[[^\]]*\])?\s*\{[^}]*\}/g, "").replace(/@font-face\s*\{[^}]*\}/g, "");
 const decls = [...rules.matchAll(/\{([^{}]*)\}/g)].flatMap(m => m[1].split(";")).map(d => d.trim()).filter(d => d.includes(":"))
   .map(d => { const i = d.indexOf(":"); return { prop: d.slice(0, i).trim(), val: d.slice(i + 1).trim() }; });
 const toVars = body => Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)].map(m => [m[1], m[2].trim()]));
-const vars = toVars(rootBody), lightVars = toVars(lightBody);
+const vars = toVars(rootBody), lightVars = toVars(lightBody), sandVars = toVars(sandBody);
 const bad = (pred) => decls.filter(pred).map(d => d.prop + ":" + d.val);
 
 t("couleurs : aucune valeur en dur hors de :root", () => {
@@ -51,21 +52,23 @@ t("le JS ne porte aucune couleur de l'interface", () => {
   });
 });
 
-t("mode clair : chaque couleur de :root a sa valeur claire, sans nom nouveau", () => {
-  const colors = Object.keys(vars).filter(k => /^#[0-9a-f]{3,8}$|^\d+,\s*\d+,\s*\d+$/i.test(vars[k]));
-  assert.deepStrictEqual(colors.filter(k => !(k in lightVars)), [], "couleurs sombres reprises telles quelles en mode clair");
-  assert.deepStrictEqual(Object.keys(lightVars).filter(k => !(k in vars)), [], "variables inconnues de :root");
-});
+/* les pastilles du choix de thème (--swatch-*) gardent la même couleur dans tous les thèmes */
+[["clair", lightVars], ["sable", sandVars]].forEach(([nom, TV]) => t("mode " + nom + " : chaque couleur de :root a sa valeur, sans nom nouveau", () => {
+  const colors = Object.keys(vars).filter(k => !k.startsWith("--swatch-") && /^#[0-9a-f]{3,8}$|^\d+,\s*\d+,\s*\d+$/i.test(vars[k]));
+  assert.deepStrictEqual(colors.filter(k => !(k in TV)), [], "couleurs sombres reprises telles quelles en mode " + nom);
+  assert.deepStrictEqual(Object.keys(TV).filter(k => !(k in vars)), [], "variables inconnues de :root");
+}));
 
 t("chaque thème déclare son color-scheme (champs natifs, sélecteur de date)", () => {
   assert.ok(/color-scheme\s*:\s*dark/.test(rootBody), ":root sans color-scheme:dark");
   assert.ok(/color-scheme\s*:\s*light/.test(lightBody), "mode clair sans color-scheme:light");
+  assert.ok(/color-scheme\s*:\s*light/.test(sandBody), "mode sable sans color-scheme:light");
 });
 
 /* contrastes WCAG 2.x calculés sur les valeurs de chaque thème */
 const lum = hex => { const h = hex.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
   .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0); };
-Object.entries({ sombre: vars, clair: { ...vars, ...lightVars } }).forEach(([theme, P]) => {
+Object.entries({ sombre: vars, clair: { ...vars, ...lightVars }, sable: { ...vars, ...sandVars } }).forEach(([theme, P]) => {
   const resolve = v => { for(let i = 0; i < 9; i++){ const m = /^var\((--[\w-]+)\)$/.exec(v); if(!m) break; v = P[m[1]]; } return v; };
   const ratio = (a, b) => { const [x, y] = [lum(resolve(a)), lum(resolve(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const v = k => { assert.ok(P[k], k + " absente de :root"); return "var(" + k + ")"; };

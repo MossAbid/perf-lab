@@ -198,12 +198,11 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 --dump-dom http://localhost:8741/tests/e2e.html` → aucune ligne `E2E-FAIL`).
 
 ## Salle (mode 3D)
-*Ta semaine* reste le seul journal : la Salle illustre et accompagne, elle ne tient aucun suivi à part.
-- **Suivre un bloc en 3D** : dans une séance de la Programmation, chaque bloc de force a un bouton
-  « Suivre en 3D » (`#/salle/b/<séance>/<bloc>`). L'athlète exécute le mouvement à la charge de la série
-  en cours ; l'échelle écrite est suivie série par série (ex. 1 × 5 à 72,5 kg, 1 × 3 à 85 kg, 4 × 3 à 95 kg),
-  avec le repos du bloc en compte à rebours. La dernière série coche le bloc dans la séance (même coche
-  que le glissement) ; « Annuler la dernière série » la retire. Les séries faites survivent à une interruption.
+*Ta semaine* reste le seul journal : la Salle montre les mouvements, elle ne tient aucun suivi.
+- **Voir en 3D** : dans une séance de la Programmation, chaque bloc de force a un bouton « Voir en 3D »
+  (`#/salle/b/<séance>/<bloc>`), et chaque fiche d'un mouvement animé aussi (`#/salle/f/<mouvement>`).
+  L'athlète montre le mouvement à la charge écrite (série de travail par défaut, les autres charges de
+  l'échelle au choix). On n'y coche rien : la séance se lit et se coche sur l'écran classique.
 - **Récupération du jour** : score Athlytic (0-100) saisi en tête de *Ta semaine*. Dans la Programmation,
   il ne change jamais les charges (max × %) : il affiche une suggestion (version INT, marge…).
 - **Régularité** : anneau de 5 semaines en bas de *Ta semaine* (journal des bibliothèques + séances de
@@ -222,4 +221,4 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v29`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v30`).

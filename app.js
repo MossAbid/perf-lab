@@ -113,21 +113,23 @@ function syncCycle(){
 }
 
 /* ---- THÈME ---- */
-/* sombre par défaut, clair au choix : réglage de l'appareil, hors des données des profils (jamais exporté) ;
-   index.html le pose déjà avant le premier rendu, ici on suit la bascule et la couleur de barre */
-const THEME_KEY = "perflab.theme";
-const isLight = () => { try{ return localStorage.getItem(THEME_KEY) === "light"; }catch(e){ return false; } };
-function applyTheme(light){
+/* sombre par défaut, sable ou clair au choix : réglage de l'appareil, hors des données des profils (jamais exporté) ;
+   index.html le pose déjà avant le premier rendu, ici on suit le choix et la couleur de barre */
+const THEME_KEY = "perflab.theme", THEMES = [["dark", "Sombre"], ["sand", "Sable"], ["light", "Clair"]];
+const themeOf = () => { try{ const t = localStorage.getItem(THEME_KEY); return t === "light" || t === "sand" ? t : "dark"; }catch(e){ return "dark"; } };
+function applyTheme(t){
   const root = document.documentElement;
-  if(light) root.dataset.theme = "light"; else delete root.dataset.theme;
+  if(t === "dark") delete root.dataset.theme; else root.dataset.theme = t;
   const m = document.querySelector('meta[name="theme-color"]');
   if(m) m.content = getComputedStyle(root).getPropertyValue("--bg").trim();
+  const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if(sb) sb.content = t === "dark" ? "black-translucent" : "default";
 }
-function setTheme(light){
-  try{ light ? localStorage.setItem(THEME_KEY, "light") : localStorage.removeItem(THEME_KEY); }catch(e){}
-  applyTheme(light);
+function setTheme(t){
+  try{ t === "dark" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); }catch(e){}
+  applyTheme(t);
 }
-applyTheme(isLight());
+applyTheme(themeOf());
 
 /* ---- ROUTER ---- */
 let lastRoute=null;
@@ -157,32 +159,33 @@ window.addEventListener("hashchange", route);
 /* ---- SALLE (mode 3D) ----
    L'écran part tout de suite ; three.js et la scène (salle/salle.js) ne sont chargés qu'ici, à la demande.
    #/salle : vitrine (récupération, séance du jour à regarder, exemples, bol) ; on n'y coche rien.
-   #/salle/b/<séance>/<bloc> : un bloc de force de la Programmation suivi série par série, ouvert depuis
-   la séance de « Ta semaine » ; la dernière série coche le bloc dans le journal du cycle (le seul journal).
+   #/salle/b/<séance>/<bloc> : démo du mouvement d'un bloc de force, à sa charge écrite (bouton « Voir en 3D »
+   de la séance) ; #/salle/f/<mouvement> : démo depuis une fiche mouvement. On n'y coche rien : la séance se
+   lit et se coche dans « Ta semaine », le seul journal.
    Le bol lit l'historique réel : journal des bibliothèques, séances de la Programmation. */
 let salleHandle=null;
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
-function salleStamp(){ const d=new Date(); return `${today()}T${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; }
 function renderSalle(h){
   setAccent("var(--cf-accent)");
   const S=window.PLSalle, St=window.PLSalleStore, pid=Backend.activeProfile(), C=window.PLCycle;
   const moss = !!CF && pid==="moss";
   const cycle = moss ? CycleStore.getCycle() : null, cycles = moss ? CycleStore.getCycles() : [], athlete = moss ? CycleStore.getAthlete() : null;
-  const m = /^salle\/b\/([^/]+)\/(\d+)$/.exec(h||""), sources=[];
-  let block = null, back = "#/";
+  const m = /^salle\/b\/([^/]+)\/(\d+)$/.exec(h||""), f = /^salle\/f\/([^/]+)$/.exec(h||""), sources=[];
+  let block = null, move = null, back = "#/";
   if(m){
     const sid = decodeURIComponent(m[1]), i = +m[2], bs = cycle && S.blockSource(C, cycle, athlete, sid, i);
     if(!bs){ location.hash = moss ? "#/cf" : "#/"; return; }
-    sources.push(bs); back = "#/cf/s/" + encodeURIComponent(sid);
-    block = { key: cycle.id + "|" + sid + "|" + i,
-      onDone: async done => { const a = CycleStore.getAthlete(); a.logs[cycle.id] = a.logs[cycle.id] || C.newLog(); const l = a.logs[cycle.id];
-        const on = !!((l.blocks || {})[sid] || {})[i]; if(on !== done) C.toggleBlock(l, sid, i, salleStamp()); await CycleStore.saveAthlete(a); } };
+    sources.push(bs); back = "#/cf/s/" + encodeURIComponent(sid); block = { sid, i };
+  } else if(f){
+    move = decodeURIComponent(f[1]); const mc = moss && [cycle, ...cycles].find(c => c && (c.movements || {})[move]), ms = mc && S.moveSource(mc, move);
+    if(!ms){ location.hash = moss ? "#/cf" : "#/"; return; }
+    sources.push(ms); back = "#/cf/m/" + encodeURIComponent(move); block = { move };
   } else {
     if(moss){ const cs=S.cycleSource(C, cycle, athlete, today()); if(cs && cs.sessions[0].ex.length) sources.push(cs); }
   }
   app.innerHTML = `<div class="view salle" id="salle"><div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="${back}">${block ? "Retour à la séance" : "Retour à l'accueil"}</a></div></div>`;
   const root=$("#salle");
-  const ctx = { profile:pid, sources, back, block, pane: h==="salle/bol" ? "bol" : null,
+  const ctx = { profile:pid, sources, back, block, move, pane: h==="salle/bol" ? "bol" : null,
     getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
     history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
   import("./salle/salle.js").then(mod=>{
@@ -282,10 +285,12 @@ function renderLibrary(){
       </div>
     </main>
     <footer class="prefs">
-      <button type="button" class="switch" id="theme" role="switch" aria-checked="${isLight()}"><span>Mode clair</span><span class="sw" aria-hidden="true"></span></button>
+      <div class="themes"><span id="themelab">Thème</span><div id="theme" role="radiogroup" aria-labelledby="themelab">${THEMES.map(([k, n]) =>
+        `<button type="button" role="radio" data-theme-opt="${k}" aria-checked="${themeOf() === k}"><span class="dot t-${k}" aria-hidden="true"></span>${n}</button>`).join("")}</div></div>
     </footer>
   </div></div>`;
-  $("#theme").onclick = e => { const on = !isLight(); setTheme(on); e.currentTarget.setAttribute("aria-checked", on); };
+  app.querySelectorAll("[data-theme-opt]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeOpt);
+    app.querySelectorAll("[data-theme-opt]").forEach(x => x.setAttribute("aria-checked", x === b)); });
   app.querySelectorAll("[data-prof]").forEach(b=> b.onclick=async()=>{
     if(b.dataset.prof===Backend.activeProfile()) return;
     Backend.setProfile(b.dataset.prof);

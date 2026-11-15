@@ -80,5 +80,14 @@ Choix validés par Moss : « Ta semaine » pilote, la récupération reste une i
 
 Pas encore fait : un lien « Suivre en 3D » pour les exercices des bibliothèques (ils se suivent dans leur propre écran, avec le RPE).
 
+## Retours du test iPhone (15/11)
+- La séance se suit sur l'écran classique : la Salle redevient une **démo du mouvement** (« Voir en 3D » sur chaque bloc de force et sur les fiches animées), à la charge écrite, avec les autres charges de l'échelle au choix. Plus aucune coche dans la Salle.
+- Ouverture plus douce : la caméra est déjà cadrée sur l'athlète, sans travelling ni panneau qui le cache.
+- Noms des mouvements en anglais, français entre parenthèses (contenu du cycle via `content/names-en.js`, exemples de la Salle). Le cycle est à réimporter. Les bibliothèques ne sont pas touchées.
+- Troisième thème **Sable** (beige / brun), entre le clair et le sombre, contrastes vérifiés ; choix en trois pastilles sur l'accueil.
+- Type de bloc à la verticale un peu plus grand (14 px).
+- Coche d'un bloc : plus de trait horizontal, le filet vertical se remplit d'or au fil du geste.
+- Cache v30.
+
 ## Prochaine action proposée
 Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.

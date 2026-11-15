@@ -68,15 +68,15 @@
 
   /* ---------- exemples du prototype ---------- */
   const DEMO = [
-    { id: "demo:haut", name: "Haut du corps", demo: true, sessions: [{ id: "s", name: "Haut du corps", ex: [
-      { id: "traction", name: "Tractions strictes", sets: 4, reps: "6", rpe: 8, motion: "pullup" }, { id: "militaire", name: "Développé militaire", sets: 4, reps: "5", kg: 45, rpe: 8, motion: "press" },
-      { id: "rowing", name: "Rowing barre", sets: 4, reps: "8", kg: 60, rpe: 8, motion: "row" }, { id: "curl", name: "Curl barre", sets: 3, reps: "10", kg: 30, rpe: 8, motion: "curl" }] }] },
-    { id: "demo:gainage", name: "Gainage", demo: true, sessions: [{ id: "s", name: "Gainage", ex: [
+    { id: "demo:haut", name: "Upper body (haut du corps)", demo: true, sessions: [{ id: "s", name: "Upper body (haut du corps)", ex: [
+      { id: "traction", name: "Strict pull-ups (tractions strictes)", sets: 4, reps: "6", rpe: 8, motion: "pullup" }, { id: "militaire", name: "Strict press (développé militaire)", sets: 4, reps: "5", kg: 45, rpe: 8, motion: "press" },
+      { id: "rowing", name: "Barbell row (rowing barre)", sets: 4, reps: "8", kg: 60, rpe: 8, motion: "row" }, { id: "curl", name: "Barbell curl (curl barre)", sets: 3, reps: "10", kg: 30, rpe: 8, motion: "curl" }] }] },
+    { id: "demo:gainage", name: "Core (gainage)", demo: true, sessions: [{ id: "s", name: "Core (gainage)", ex: [
       { id: "t2b", name: "Toes to bar", sets: 4, reps: "8", rpe: 8, motion: "t2b" }, { id: "hollow", name: "Hollow hold", sets: 4, reps: "30 s", rpe: 7, motion: "hollow" },
-      { id: "planche", name: "Planche lestée", sets: 3, reps: "40 s", rpe: 7, plate: 20, motion: "plank" }] }] },
-    { id: "demo:pre", name: "Pré-haltéro", demo: true, sessions: [{ id: "s", name: "Pré-haltéro", ex: [
+      { id: "planche", name: "Weighted plank (planche lestée)", sets: 3, reps: "40 s", rpe: 7, plate: 20, motion: "plank" }] }] },
+    { id: "demo:pre", name: "Pre-lifting (pré-haltéro)", demo: true, sessions: [{ id: "s", name: "Pre-lifting (pré-haltéro)", ex: [
       { id: "sbalance", name: "Snatch balance", sets: 4, reps: "3", kg: 50, rpe: 7, motion: "sbalance" }, { id: "ohs", name: "Overhead squat", sets: 4, reps: "4", kg: 45, rpe: 7, motion: "ohs" },
-      { id: "pfs", name: "Pause front squat", sets: 4, reps: "3", kg: 80, rpe: 8, motion: "pfs" }, { id: "tirage", name: "Tirage snatch", sets: 4, reps: "3", kg: 65, rpe: 8, motion: "pull" }] }] }
+      { id: "pfs", name: "Pause front squat", sets: 4, reps: "3", kg: 80, rpe: 8, motion: "pfs" }, { id: "tirage", name: "Snatch pull (tirage d'arraché)", sets: 4, reps: "3", kg: 65, rpe: 8, motion: "pull" }] }] }
   ];
 
   /* ---------- sources de séances ---------- */
@@ -137,7 +137,13 @@
     const s = v.week.sessions.find(x => x.id === v.nextId); if (!s) return null;
     return { id: "cycle", name: "Du jour", cycle: true, sessions: [sessionSource(C, cycle, athlete, s, v.weekIndex)] };
   }
-  /* un bloc de force précis, ouvert depuis la séance de « Ta semaine » : la Salle le suit série par série */
+  /* fiche mouvement → démo (sans charge écrite : barre à 40 kg pour les mouvements à la barre) ; null sans animation */
+  function moveSource(cycle, id) {
+    const mv = ((cycle && cycle.movements) || {})[id]; if (!mv) return null;
+    const motion = LIFT_MOTION[id] || motionFor(mv.name); if (motion === "idle") return null;
+    return { id: "move", name: mv.name, sessions: [{ id: "f", name: mv.name, ex: [{ id, name: mv.name, sets: 1, reps: "", kg: null, rpe: 8, motion, fixed: true, lift: id }] }] };
+  }
+  /* un bloc de force précis, ouvert depuis la séance de « Ta semaine » : démo du mouvement à sa charge écrite */
   function blockSource(C, cycle, athlete, sid, i) {
     if (!C || !cycle || !Array.isArray(cycle.weeks)) return null;
     for (let wi = 0; wi < cycle.weeks.length; wi++) {
@@ -213,7 +219,7 @@
     return { slots, weeks, held: slots.filter(s => s === "d" || s === "g").length, cracks: slots.filter(s => s === "x").length, cur: { done: curDone, n: curN } };
   }
 
-  const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, lastLoad,
+  const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLSalle = API;
