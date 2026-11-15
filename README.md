@@ -201,8 +201,8 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 *Ta semaine* reste le seul journal : la Salle montre les mouvements, elle ne tient aucun suivi.
 - **Voir en 3D** : dans une séance de la Programmation, chaque bloc de force a un bouton « Voir en 3D »
   (`#/salle/b/<séance>/<bloc>`), et chaque fiche d'un mouvement animé aussi (`#/salle/f/<mouvement>`).
-  L'athlète montre le mouvement à la charge écrite (série de travail par défaut, les autres charges de
-  l'échelle au choix). On n'y coche rien : la séance se lit et se coche sur l'écran classique.
+  L'athlète montre le mouvement, sans aucune consigne de la Programmation (ni séries, ni charges, ni
+  tableau du jour). On n'y coche rien : la séance se lit et se coche sur l'écran classique.
 - **Récupération du jour** : score Athlytic (0-100) saisi en tête de *Ta semaine*. Dans la Programmation,
   il ne change jamais les charges (max × %) : il affiche une suggestion (version INT, marge…).
 - **Régularité** : anneau de 5 semaines en bas de *Ta semaine* (journal des bibliothèques + séances de
@@ -221,4 +221,4 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v30`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v31`).

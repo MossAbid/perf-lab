@@ -4,8 +4,9 @@
    Deux modes :
    - vitrine (#/salle) : récupération, mouvements à regarder, bol ; on n'y coche rien ;
    - démo (#/salle/b/<séance>/<bloc> depuis un bloc de force, #/salle/f/<mouvement> depuis une fiche) :
-     l'athlète montre le mouvement, à la charge écrite du bloc (choix parmi les charges de l'échelle).
-     On n'y suit rien : la séance se lit et se coche dans « Ta semaine ».
+     l'athlète montre le mouvement, rien d'autre. Aucune consigne de la Programmation n'apparaît dans la
+     Salle (ni séries, ni charges, ni tableau du jour : choix de Moss, 15/11) ; la barre est seulement
+     chargée à la charge de travail du bloc, pour le réalisme. La séance se lit et se coche dans « Ta semaine ».
    Les données et les règles (thermostat, bol, correspondance des mouvements) viennent de
    salle-data.js (window.PLSalle) ; ici : rendu, caméra, animation, interface.
    ========================================================================== */
@@ -22,9 +23,6 @@ const D = window.PLSalle;
 const UI_KEY = "perflab.salle.ui";   // réglages de l'appareil (hors profils, jamais exporté)
 const QUALITIES = ["high", "mid", "low"], QLABEL = { high: "élevé", mid: "moyen", low: "léger" };
 const fmt = n => String(n).replace(".", ",");
-/* « 1×5 72,5 · 1×3 85 · 4×3 95 kg » : l'échelle écrite d'un bloc de la Programmation */
-const ladderText = e => { const g = []; e.series.forEach(x => { const l = g[g.length - 1]; if (l && l.reps === x.reps && l.kg === x.kg) l.n++; else g.push({ n: 1, reps: x.reps, kg: x.kg }); });
-  return g.map(l => l.n + "×" + l.reps + (l.kg ? " " + fmt(l.kg) : "")).join(" · ") + (g.some(l => l.kg) ? " kg" : ""); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const raf = () => new Promise(r => requestAnimationFrame(r));
 const ICON = {
@@ -86,7 +84,6 @@ async function run(root, ctx, h) {
       <p class="sl-note" data-el="snote"></p>
     </section>
     <section class="sl-pane" data-p="bloc" hidden>
-      <div class="sl-row" role="radiogroup" aria-label="Charge sur la barre" data-el="loads"></div>
       <p class="sl-note" data-el="bnote"></p>
     </section>
     <section class="sl-pane" data-p="bol" hidden>
@@ -120,9 +117,8 @@ async function run(root, ctx, h) {
   let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
   if (BLK) { src = sources[0]; ses = src.sessions[0]; ex = ses.ex[0]; }
   const zone = () => D.adj(state.ready, state.override);
-  /* démo : charges distinctes de l'échelle écrite, la plus lourde (série de travail) par défaut */
-  const loads = BLK && ex.series ? [...new Set(ex.series.map(x => x.kg).filter(k => k))] : [];
-  const demo = { kg: loads.length ? loads[loads.length - 1] : null };
+  /* démo : barre chargée à la série de travail (la plus lourde), sans l'afficher */
+  const demo = { kg: BLK && ex.series ? Math.max(0, ...ex.series.map(x => x.kg || 0)) || null : null };
   const info = e => MOTION_INFO[e.motion] || MOTION_INFO.idle;
   const usesBar = m => ["sbalance", "ohs", "pfs", "bsq", "pull", "press", "row", "curl"].includes(m);
   const barKg = e => usesBar(e.motion) ? (BLK && demo.kg ? demo.kg : e.kg ? D.loadFor(e, zone()) : 40) : null;
@@ -180,6 +176,7 @@ async function run(root, ctx, h) {
   }
   function refreshBoard() {
     const z = zone(), d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    if (src.cycle || BLK) { room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: "Perf Lab", lines: [], foot: "" }); return; }   // jamais la séance de la Programmation au tableau
     const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: false, cur: e ? e === ex : false }; })
       : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: false, cur: e === ex }; });
     room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: src.name + (ses.name && ses.name !== src.name ? " · " + ses.name : "") + (ses.week ? " · semaine " + ses.week : ""), lines,
@@ -333,15 +330,12 @@ async function run(root, ctx, h) {
   function renderHUD() {
     const z = zone(), kg = D.loadFor(ex, z), pk = D.plateFor(ex, z), L = $(".sl-exload");
     $(".sl-exname").textContent = ex.name;
-    if (BLK) {
-      L.textContent = demo.kg ? fmt(demo.kg) + " kg" : usesBar(ex.motion) ? "Barre chargée" : "Poids du corps";
-      $(".sl-exmeta").textContent = ex.series ? ladderText(ex) : "Démo du mouvement";
-      return;
-    }
+    L.hidden = $(".sl-exmeta").hidden = !!ex.fixed;   // Programmation : le nom du mouvement seulement
+    if (ex.fixed) return;
     if (kg) L.innerHTML = (kg !== ex.kg ? "<s>" + fmt(ex.kg) + "</s>" : "") + fmt(kg) + " kg";
     else if (pk) L.innerHTML = (pk !== ex.plate ? "<s>" + ex.plate + "</s>" : "") + "Disque de " + pk + " kg";
     else L.textContent = ex.free ? "Charge libre" : "Poids du corps";
-    $(".sl-exmeta").textContent = (ex.series ? ladderText(ex) : D.setsFor(ex, z) + " × " + ex.reps + ", RPE cible " + D.rpeFor(ex, z)) + (ex.motion === "idle" ? " · sans animation 3D" : "");
+    $(".sl-exmeta").textContent = (D.setsFor(ex, z) + " × " + ex.reps + ", RPE cible " + D.rpeFor(ex, z)) + (ex.motion === "idle" ? " · sans animation 3D" : "");
     $(".sl-exhud").style.visibility = state.pane === "bol" && !state.board ? "hidden" : "visible";
   }
   function renderRecup() {
@@ -350,7 +344,7 @@ async function run(root, ctx, h) {
     el("rlabel").textContent = state.readyToday ? "score de récupération Athlytic du jour" : r0.d ? "dernier score connu : saisis celui du jour" : "saisis ton score de récupération Athlytic du jour";
     th.setAttribute("aria-valuenow", v); th.setAttribute("aria-valuetext", v + " sur 100, " + z.name.toLowerCase());
     $(".sl-dot").style.background = ZCSS[zk]; $(".sl-zname").textContent = z.name;
-    el("ztext").textContent = ex.fixed ? D.cfTip(v) : state.override ? "Séance prévue conservée, sans ajustement. Ton choix prime sur la suggestion." : z.text;
+    el("ztext").textContent = ex.fixed ? "Le thermostat règle la lumière de la salle. Ta séance, elle, ne change pas." : state.override ? "Séance prévue conservée, sans ajustement. Ton choix prime sur la suggestion." : z.text;
     el("ovr").closest(".sl-switch").hidden = !!ex.fixed;
   }
   function renderQuality() { act("quality").textContent = "Rendu : " + (ui.quality === "auto" ? "automatique (" + QLABEL[quality] + ")" : QLABEL[quality]); }
@@ -376,8 +370,8 @@ async function run(root, ctx, h) {
     const z = zone();
     el("progs").innerHTML = sources.map(s => `<button class="sl-chip${s.demo ? " demo" : ""}" role="radio" data-src="${esc(s.id)}" aria-checked="${s === src}">${esc(s.name)}</button>`).join("");
     el("exs").innerHTML = ses.ex.map(e => { const kg = D.loadFor(e, z);
-      return `<button class="sl-pill" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b><small>${e.series ? esc(ladderText(e)) : kg ? fmt(kg) + " kg" : e.plate ? "Disque" : "Poids du corps"}</small></button>`; }).join("");
-    el("snote").textContent = src.cycle ? "Ta séance du jour, à regarder. Elle se lit et se coche dans « Ta semaine », où chaque bloc de force a son bouton « Voir en 3D »."
+      return `<button class="sl-pill" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b>${e.fixed ? "" : `<small>${kg ? fmt(kg) + " kg" : e.plate ? "Disque" : "Poids du corps"}</small>`}</button>`; }).join("");
+    el("snote").textContent = src.cycle ? "Les mouvements de ta séance du jour, en démo. La séance elle-même se lit et se coche dans « Ta semaine »."
       : "Exemple pour essayer la salle. Le thermostat règle la lumière, les disques et le tempo." + (ex.motion === "idle" ? " Ce mouvement n'a pas encore d'animation 3D." : "");
   }
   function pick(s) { src = s; ses = s.sessions[0]; selectExercise(ses.ex[0], true); }
@@ -386,14 +380,12 @@ async function run(root, ctx, h) {
 
   /* ---------- démo : l'athlète montre le mouvement ; choix de la charge sur la barre ---------- */
   const PARTIAL = { snatch: "tirage d'arraché", clean: "tirage d'épaulé", clean_and_jerk: "tirage d'épaulé", power_snatch: "tirage d'arraché", power_clean: "tirage d'épaulé" };
+  /* démo : une seule ligne, et seulement quand l'animation ne montre qu'une partie du mouvement */
   function renderBlock() {
-    el("loads").hidden = loads.length < 2;
-    el("loads").innerHTML = loads.map(k => `<button class="sl-chip" role="radio" data-kg="${k}" aria-checked="${k === demo.kg}">${fmt(k)} kg</button>`).join("");
     const part = PARTIAL[ex.lift];
-    el("bnote").textContent = (part ? "L'animation montre la première partie du mouvement (" + part + "). " : "")
-      + (ctx.block ? "La séance se lit et se coche dans « Ta semaine »." : "Démo du mouvement. Fais glisser pour tourner autour, pince pour zoomer.");
+    el("bnote").textContent = part ? "L'animation montre la première partie du mouvement (" + part + ")." : "";
+    sheet.hidden = !part;
   }
-  if (BLK) on(el("loads"), "click", e => { const b = e.target.closest("[data-kg]"); if (!b) return; sfx.unlock(); sfx.click(); demo.kg = +b.dataset.kg; updateLoads(false); renderBlock(); renderHUD(); });
 
   function renderBowl() {
     const b = bowlState; if (!b) return;

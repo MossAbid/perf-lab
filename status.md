@@ -87,7 +87,8 @@ Pas encore fait : un lien « Suivre en 3D » pour les exercices des bibliothèqu
 - Troisième thème **Sable** (beige / brun), entre le clair et le sombre, contrastes vérifiés ; choix en trois pastilles sur l'accueil.
 - Type de bloc à la verticale un peu plus grand (14 px).
 - Coche d'un bloc : plus de trait horizontal, le filet vertical se remplit d'or au fil du geste.
-- Cache v30.
+- Puis, à la demande de Moss : plus aucune consigne de la Programmation dans la Salle (ni charges, ni séries, ni tableau du jour) ; le nom du mouvement seulement.
+- Cache v31.
 
 ## Prochaine action proposée
 Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.

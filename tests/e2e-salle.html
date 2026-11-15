@@ -140,11 +140,9 @@
     d = window.PLSalleHandle.debug; root = q("#salle");
     ok("démo : pas d'intro, pas d'onglets, retour vers la séance", !root.classList.contains("intro-on") && q(".sl-seg").hidden && q(".sl-hud a").getAttribute("href") === "#/cf/s/w1s1");
     ok("démo : caméra déjà sur le plateau (pas de travelling à l'ouverture)", Math.abs(d.cam.az - d.goal.az) < .01 && Math.abs(d.cam.r - d.goal.r) < .01);
-    ok("démo : série de travail sur la barre (95 kg), échelle écrite rappelée", q(".sl-exload").textContent.trim() === "95 kg" && q(".sl-exmeta").textContent === "1×5 72,5 · 1×3 85 · 4×3 95 kg");
-    const chips = [...el("loads").querySelectorAll("[data-kg]")];
-    ok("démo : les charges de l'échelle au choix (72,5 · 85 · 95)", chips.map(c => c.textContent).join("|") === "72,5 kg|85 kg|95 kg");
-    chips[0].click(); await frames(2);
-    ok("démo : changer de charge recharge la barre", q(".sl-exload").textContent.trim() === "72,5 kg" && d.demo.kg === 72.5);
+    ok("démo : le nom du mouvement seulement, aucune consigne (ni charge, ni séries)", q(".sl-exname").textContent === "Back squat" && q(".sl-exload").hidden && q(".sl-exmeta").hidden);
+    ok("démo : pas de panneau de commandes ni de choix de charge", q(".sl-sheet").hidden && !el("loads"));
+    ok("démo : barre chargée à la série de travail, sans l'afficher", d.demo.kg === 95);
     ok("démo : rien à cocher (ni série, ni bouton de fin)", !act("serie") && !act("undo") && !act("validate") && !el("series"));
     q(".sl-hud a").click(); await tick(300);
     ok("retour à la séance, bloc non coché", location.hash === "#/cf/s/w1s1" && !q(".cf-blk.k-strength").classList.contains("done"));
@@ -156,12 +154,12 @@
     await goto("cf/m/wall_ball"); await tick(100);
     ok("fiche sans animation : pas de lien 3D", !q("a.cf-3d"));
     d = await mountSalle("salle/f/back_squat");
-    ok("démo depuis la fiche : retour vers la fiche, barre chargée", q(".sl-hud a").getAttribute("href") === "#/cf/m/back_squat" && q(".sl-exname").textContent === "Back squat" && el("loads").hidden);
+    ok("démo depuis la fiche : retour vers la fiche, nom seul", q(".sl-hud a").getAttribute("href") === "#/cf/m/back_squat" && q(".sl-exname").textContent === "Back squat" && q(".sl-exload").hidden);
 
     /* 6. vitrine avec cycle : séance du jour à regarder, échelle exacte ; bol */
     d = await mountSalle("salle"); d.skipIntro(); d.showPane("seance"); await frames(2);
-    ok("vitrine : « Du jour » en premier, échelle écrite affichée", q('[data-src="cycle"]').getAttribute("aria-checked") === "true" && el("exs").textContent.includes("1×5 72,5 · 1×3 85 · 4×3 95 kg"));
-    ok("vitrine : renvoi vers Ta semaine pour suivre", el("snote").textContent.includes("Ta semaine") && el("snote").textContent.includes("Voir en 3D"));
+    ok("vitrine : « Du jour » en premier, sans séries ni charges", q('[data-src="cycle"]').getAttribute("aria-checked") === "true" && !/kg|×/.test(el("exs").textContent) && q(".sl-exload").hidden);
+    ok("vitrine : renvoi vers Ta semaine pour suivre", el("snote").textContent.includes("Ta semaine"));
     d = await mountSalle("salle/bol");
     ok("#/salle/bol : la Salle s'ouvre sur le bol", !q('.sl-pane[data-p="bol"]').hidden && d.state.pane === "bol");
     await goto("/"); await tick(200);
