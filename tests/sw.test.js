@@ -49,6 +49,18 @@ t("code : en ligne → version du réseau servie et mise en cache", async () => 
   assert.equal(puts.length, 1);
 });
 
+t("Salle : réseau lent → on attend le réseau (pas de mélange ancien script / nouveau style)", async () => {
+  let release; const slow = () => new Promise(r => { release = () => r(res("réseau")); });
+  const { get } = bootSW(slow, res("cache"));
+  const p = (await get("/salle/salle.js")).p;
+  assert.equal(await within(p, 3500), "bloqué", "la Salle est partie du cache au bout de 3 s");
+  release(); assert.equal((await p).body, "réseau");
+  const { get: get2 } = bootSW(async () => { throw new TypeError("offline"); }, res("cache"));
+  assert.equal((await within((await get2("/salle/kin.js")).p, 1000)).body, "cache", "hors ligne : la Salle part du cache");
+  const { get: get3 } = bootSW(async () => res("réseau"), res("cache"));
+  assert.equal((await within((await get3("/salle-data.js")).p, 1000)).body, "réseau");
+});
+
 t("code : hors-ligne et absent du cache → repli sur index.html", async () => {
   const { get } = bootSW(async () => { throw new TypeError("offline"); }, undefined);
   const r = await within((await get("/inconnu.js")).p, 5000);

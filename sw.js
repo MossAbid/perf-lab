@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v31";
+const CACHE = "perflab-v32";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -74,6 +74,15 @@ self.addEventListener("fetch", e=>{
   // Réseau de salle (connecté mais sans débit) : au-delà de NET_TIMEOUT on sert le cache ;
   // sans copie en cache, on attend quand même le réseau.
   const isCode = sameOrigin && /\.(html|css|js)$/.test(url.pathname) || (sameOrigin && url.pathname.endsWith("/"));
+  // Salle 3D (module chargé à la demande) : pas de délai de 3 s. Tous ses fichiers viennent du même endroit,
+  // le réseau s'il répond, sinon le cache : un délai dépassé sur un seul fichier mélangerait l'ancien script
+  // et le nouveau style (vu sur iPhone le 15/11 : ancien panneau de séries avec les nouveaux styles).
+  if(isCode && /\/salle\/|\/salle-data\.js$/.test(url.pathname)){
+    const net = fetch(req.url, { cache:"no-cache" });
+    e.waitUntil(store(req, net));
+    e.respondWith(net.catch(()=> caches.match(req)));
+    return;
+  }
   if(isCode){
     // no-cache : on revalide auprès du serveur (304 si rien n'a changé) au lieu de lire le cache HTTP
     const net = fetch(req.url, { cache:"no-cache" });
