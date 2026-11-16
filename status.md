@@ -93,5 +93,14 @@ Pas encore fait : un lien « Suivre en 3D » pour les exercices des bibliothèqu
 ## Éditeur « Ton athlète » (niveau 1, 15/11)
 Demande de Moss : le mannequin faisait « ridicule ». Niveau 1 retenu (personnaliser le corps généré en code, pas de modèle externe) : carrure, musculature, tour de taille (largeurs seulement, la taille et les segments ne bougent pas), teint (6), coupe (court, dégradé, rasé, chignon), couleur de cheveux (5), barbe (sans, courte, pleine), nez et arcades au lieu de la tête lisse, couleurs de tee, short et chaussures (8), bandeau, ceinture, genouillères. Bassin du short corrigé (il dessinait un « slip » de face). Un athlète par profil dans le blob `salle`. Tests : salle-data 20, e2e-salle 57. Écran à valider sur iPhone avant d'aller plus loin.
 
+## Athlète réaliste (niveau 2, 16/11)
+Demande de Moss : un corps plus réaliste, avec le créateur de personnage de Monster Hunter Outlanders comme niveau de référence.
+- Corps humain MakeHuman (CC0) à la place de l'athlète généré en code : peau texturée, visage, yeux, sourcils, cils, tee, short, chaussures. `tools/athlete-build/` le convertit une fois pour toutes dans la pose de liaison et sur les os de `kin.js` : la cinématique, les 14 mouvements et leurs tests n'ont pas changé.
+- Éditeur rebranché : carrure, musculature et tour de taille (cibles MakeHuman exportées en écarts de sommets, longueurs de segments intactes), trois coupes + crâne rasé, deux barbes, couleur des cheveux, teint, couleurs de tenue, bandeau, ceinture, genouillères. « Chignon » devient « Queue-de-cheval » (la clé enregistrée ne change pas).
+- L'athlète généré en code reste le repli si `salle/body/` ne se charge pas.
+- Poids : `salle/body/` 2,4 Mo. Mesures headless (densité 3), niveau élevé 45 i/s (60 avant), moyen 58, léger 58 ; à juger sur iPhone.
+- Défauts connus : bord des cheveux net (découpe alpha), ourlet du short irrégulier, pouce non enroulé sur la barre, bras étirés de 22 % pour coller aux longueurs de `kin.js`, crâne rasé un peu inégal.
+- Cache v36.
+
 ## Prochaine action proposée
 Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.

@@ -17,7 +17,8 @@ import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 import { makeMaps, disposeMaps, softDisc } from "./textures.js";
 import { createPlates, createBarbell, createBowl, createParticles } from "./gear.js";
 import { createRoom, STATIONS, BEAM } from "./room.js";
-import { createAthlete } from "./athlete.js";
+import { createAthlete as createProcAthlete } from "./athlete.js";
+import { createAthlete as createRealAthlete, loadBody } from "./athlete2.js";
 import { MOTIONS, MOTION_INFO, solve, lerp, smooth, seg, BODY } from "./kin.js";
 import { createAudio } from "./audio.js";
 
@@ -167,6 +168,10 @@ async function run(root, ctx, h) {
   const barbell = createBarbell(plates, maps, sfx); scene.add(barbell.group);
   const bowl = createBowl(); bowl.pivot.position.set(STATIONS.bowl.pos[0], .93, STATIONS.bowl.pos[2]); scene.add(bowl.pivot);
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
+  /* corps réaliste (salle/body/) ; s'il ne se charge pas (hors ligne avant mise en cache), repli sur l'athlète généré en code */
+  const realBody = await loadBody().then(() => true, e => { console.warn("Salle : corps réaliste indisponible, repli sur l'athlète procédural", e); return false; });
+  if (h.dead) return;
+  const createAthlete = l => realBody ? createRealAthlete(l) : createProcAthlete(l);
   let athlete = createAthlete(look); scene.add(athlete.group);
   athlete.setInk(cssVar("--ink") || "#1E2328");
   bag.push(() => { athlete.dispose(); barbell.dispose(); bowl.dispose(); fx.dispose(); });
@@ -404,7 +409,7 @@ async function run(root, ctx, h) {
   /* ---------- éditeur « Ton athlète » ---------- */
   const SKIN_N = ["Très clair", "Clair", "Mat", "Hâlé", "Brun", "Foncé"], HAIR_N = ["Noir", "Châtain foncé", "Châtain", "Blond", "Gris"];
   const CLOTH_N = ["Anthracite", "Noir", "Blanc cassé", "Rouge", "Bleu", "Vert", "Or", "Violet"];
-  const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Chignon" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
+  const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Queue-de-cheval" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
   const avState = { tab: "corps" };
   const swatches = (k, list, names) => `<div class="sl-sw-row" role="radiogroup" aria-label="${esc(AVL[k])}">${list.map((c, i) =>
     `<button class="sl-swatch" role="radio" data-k="${k}" data-val="${c}" aria-checked="${look[k] === c}" aria-label="${esc(names[i])}" style="--c:${c}"></button>`).join("")}</div>`;

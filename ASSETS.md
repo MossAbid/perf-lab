@@ -7,12 +7,20 @@ Inventaire des ressources de la Salle (`#/salle`) et de leurs licences. Tout nou
 | three.js 0.186.1 (cœur et module) | `salle/vendor/three.core.min.js`, `salle/vendor/three.module.min.js` | paquet npm `three@0.186.1`, minifié avec esbuild, imports réécrits en relatif | MIT — `salle/vendor/LICENSE-three.txt` |
 | `RoomEnvironment` | `salle/vendor/RoomEnvironment.js` | `three/examples/jsm/environments/` (même version) | MIT (three.js) |
 | `BufferGeometryUtils` | `salle/vendor/BufferGeometryUtils.js` | `three/examples/jsm/utils/` (même version) | MIT (three.js) |
-| Athlète (maillage skinné, squelette) | `salle/athlete.js` | généré en code, aucun modèle externe | œuvre originale du dépôt |
+| Athlète réaliste : corps, poids de peau, variantes de l'éditeur | `salle/body/athlete.bin`, `salle/body/athlete.json` | MakeHuman : maillage de base `hm08`, cibles et squelette du dépôt `github.com/makehumancommunity/makehuman` ; converti par `tools/athlete-build/build.mjs` | CC0 1.0 |
+| Peau | `salle/body/skin.jpg` | MakeHuman 1.2.0, `skins/textures/young_lightskinned_male_diffuse.png` | CC0 1.0 |
+| Tee et short (maillage dans `athlete.bin`, cartes de plis) | `salle/body/suit_n.jpg`, `salle/body/suit_ao.jpg` | MakeHuman 1.2.0, `clothes/male_casualsuit06` (le jean est coupé en short) | CC0 1.0 |
+| Chaussures et chaussettes | `salle/body/shoes.jpg` | MakeHuman 1.2.0, `clothes/shoes05` | CC0 1.0 |
+| Cheveux (court, dégradé, queue-de-cheval) | `salle/body/hair-court.webp`, `hair-degrade.webp`, `hair-chignon.webp` | MakeHuman 1.2.0, `hair/short04`, `hair/short01`, `hair/ponytail01`, passés en niveaux de gris | CC0 1.0 |
+| Sourcils, cils, yeux | `salle/body/brows.webp`, `lashes.webp`, `eye.webp` | MakeHuman 1.2.0, `eyebrows/eyebrow001`, `eyelashes/eyelashes01`, `eyes/low-poly` + `brown_eye.png` | CC0 1.0 |
+| Athlète de repli (maillage skinné, squelette) | `salle/athlete.js` | généré en code, aucun modèle externe | œuvre originale du dépôt |
 | Pièce et équipement (rig, rack, banc, haltères, kettlebells, rameur, assault bike, wall balls, anneaux, seau de craie, arbres à disques, tableau, horloge) | `salle/room.js`, `salle/gear.js` | modélisés en code | œuvre originale du dépôt |
 | Cartes PBR (bois, caoutchouc, béton, acier, peinture, parpaings) | `salle/textures.js` | générées en canvas à l'exécution, aucun fichier image | œuvre originale du dépôt |
 | Sons (disques, craie, clic, ambiance) | `salle/audio.js` | synthétisés en Web Audio, aucun fichier son | œuvre originale du dépôt |
 | Police de l'interface et des textures (disques, tableau) | `fonts/` | Zen Kaku Gothic New, déjà utilisée par l'app | SIL Open Font License 1.1 |
 
-Aucun modèle glTF, image ou fichier son externe. Poids total de la Salle : 969 Ko brut, 262 Ko compressés gzip (dont three.js 196 Ko), sous le budget de 5 Mo du brief.
+Les assets MakeHuman viennent de la version officielle 1.2.0 (`makehuman-community-1.2.0-macos.zip`, décembre 2020) et du dépôt GitHub : chaque fichier source porte la mention « This asset was explicitly released as CC0 in september 2020 ». Les copies de l'ancien miroir `assets/1.2/base` portent encore un en-tête AGPLv3 de 2016 : ne pas s'en servir. Barbe, crâne rasé, ceinture et genouillères sont des coques tirées de ce même maillage par le convertisseur ; le bandeau est construit en code. Aucun fichier son externe.
+
+Poids total de la Salle : environ 3,4 Mo (dont corps réaliste 2,4 Mo et three.js 0,8 Mo brut), sous le budget de 5 Mo du brief.
 
 Le prototype de référence `ref/perf-lab-3d-reference.html` (three.js r128 chargé en UMD) n'est pas servi par l'app : il sert seulement de référence fonctionnelle.
