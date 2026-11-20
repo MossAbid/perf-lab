@@ -169,14 +169,15 @@
     skin: ["#f1d3bc", "#e2b596", "#c99572", "#a8714f", "#7e4e33", "#553522"],
     hair: ["#1f1a17", "#4a3020", "#8a5a35", "#c9a06a", "#9a9a96"],
     cloth: ["#2b3138", "#16181b", "#f2f0ea", "#b8382c", "#2f5d8c", "#3e6b4f", "#c9962e", "#6b3fa0"],
-    hairStyle: ["court", "degrade", "ras", "chignon"], beard: ["non", "courte", "pleine"]
+    hairStyle: ["court", "degrade", "ras", "chignon", "chignons", "long"], beard: ["non", "courte", "pleine"],
+    sex: ["m", "f"], render: ["cel", "peint"]
   };
-  const DEFAULT_LOOK = { skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
+  const DEFAULT_LOOK = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
     tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false };
   function normLook(l) {
     const o = { ...DEFAULT_LOOK }; if (!l || typeof l !== "object") return o;
     const pick = (k, list) => { if (list.includes(String(l[k]).toLowerCase())) o[k] = String(l[k]).toLowerCase(); };
-    pick("skin", LOOK.skin); pick("hair", LOOK.hair); pick("hairStyle", LOOK.hairStyle); pick("beard", LOOK.beard);
+    pick("skin", LOOK.skin); pick("hair", LOOK.hair); pick("hairStyle", LOOK.hairStyle); pick("beard", LOOK.beard); pick("sex", LOOK.sex); pick("render", LOOK.render);
     ["tee", "shorts", "shoe"].forEach(k => pick(k, LOOK.cloth));
     ["build", "muscle", "waist"].forEach(k => { const n = +l[k]; if (isFinite(n)) o[k] = Math.max(0, Math.min(1, Math.round(n * 100) / 100)); });
     ["band", "belt", "sleeves"].forEach(k => { if (typeof l[k] === "boolean") o[k] = l[k]; });

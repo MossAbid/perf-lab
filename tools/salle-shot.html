@@ -1,14 +1,14 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Contrôle Salle</title>
 <link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../salle/salle.css"><style>.salle *{transition:none !important}</style>
 <!-- Planche de contrôle : la vraie Salle, exemples du prototype, pose figée.
-     tools/salle-shot.html?ex=pfs&t=.4&az=.62&pol=1.2&r=4&pane=seance&ready=72&theme=light&q=high&sheet=0 -->
+     tools/salle-shot.html?ex=pfs&t=.4&az=.62&pol=1.2&r=4&pane=seance&ready=72&theme=light&q=high&sheet=0&look={"sex":"f"} -->
 <body><div id="app"><div class="view salle" id="salle"></div></div>
 <script src="../salle-data.js"></script>
 <script type="module">
 const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d;
 if (q.get("theme") === "light") document.documentElement.dataset.theme = "light";
 if (q.get("q")) localStorage.setItem("perflab.salle.ui", JSON.stringify({ quality: q.get("q"), sound: 0 }));
-const S = window.PLSalle; let blob = S.setReady(S.newSalle(), S.iso(new Date()), n("ready", 72));
+const S = window.PLSalle; let blob = S.setReady(S.newSalle(), S.iso(new Date()), n("ready", 72)); if (q.get("look")) blob = S.setAvatar(blob, JSON.parse(q.get("look")));
 const days = new Set(), t = S.iso(new Date()); [-30, -28, -27, -25, -23, -21, -20, -18, -14, -13, -11, -9, -8, -7, -6, -5, -4, -2].forEach(d => days.add(S.addDays(t, d)));
 const ctx = { profile: "moss", sources: [], getSalle: () => blob, saveSalle: b => { blob = b; }, history: sa => { const d = new Set(days); S.norm(sa).sessions.forEach(x => d.add(x.d)); return { days: d, since: S.addDays(t, -40), target: () => 5 }; } };
 const m = await import("../salle/salle.js"), t0 = performance.now(), h = m.mount(document.getElementById("salle"), ctx);

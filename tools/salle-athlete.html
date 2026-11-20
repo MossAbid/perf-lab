@@ -1,13 +1,15 @@
 <!doctype html><meta charset="utf-8"><title>Contrôle athlète</title>
 <style>html,body{margin:0;background:#8d949b}canvas{display:block}</style>
-<!-- Planche de contrôle de l'athlète : tools/salle-athlete.html?m=pfs,ohs&t=.4&az=.6&n=4 (v=1 : athlète procédural) -->
+<!-- Planche de contrôle de l'athlète : tools/salle-athlete.html?m=pfs,ohs&t=.4&az=.6&n=4 (v=1 : athlète procédural, v=3 : personnage stylisé, look=[{"sex":"f","render":"peint"}]) -->
 <script type="module">
 import * as T from "../salle/vendor/three.module.min.js";
 import { RoomEnvironment } from "../salle/vendor/RoomEnvironment.js";
 import { createAthlete as createProc } from "../salle/athlete.js";
 import { createAthlete as createReal, loadBody } from "../salle/athlete2.js";
+import { createAthlete as createHero, loadHero } from "../salle/athlete3.js";
 import { MOTIONS, solve, BODY } from "../salle/kin.js";
-const q = new URLSearchParams(location.search), createAthlete = q.get("v") === "1" ? createProc : createReal; if (q.get("v") !== "1") await loadBody();
+const q = new URLSearchParams(location.search), createAthlete = q.get("v") === "1" ? createProc : q.get("v") === "3" ? createHero : createReal;
+if (q.get("v") === "3") await Promise.all([loadHero("m"), loadHero("f")]); else if (q.get("v") !== "1") await loadBody();
 const LOOKS = q.get("look") ? JSON.parse(q.get("look")) : [undefined];   // look=[{…},{…}] : un look par athlète, dans l'ordre
 const list = (q.get("m") || "idle").split(","), ts = (q.get("t") || "0").split(",").map(Number);
 const az = +(q.get("az") || .7), pol = +(q.get("pol") || 1.25), r = +(q.get("r") || 3.4), ty = +(q.get("ty") || 1), dx = +(q.get("dx") || 1.5), dz = +(q.get("dz") || 0), W = innerWidth, H = innerHeight;

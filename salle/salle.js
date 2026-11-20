@@ -18,7 +18,7 @@ import { makeMaps, disposeMaps, softDisc } from "./textures.js";
 import { createPlates, createBarbell, createBowl, createParticles } from "./gear.js";
 import { createRoom, STATIONS, BEAM } from "./room.js";
 import { createAthlete as createProcAthlete } from "./athlete.js";
-import { createAthlete as createRealAthlete, loadBody } from "./athlete2.js";
+import { createAthlete as createHeroAthlete, loadHero, heroStyles } from "./athlete3.js";
 import { MOTIONS, MOTION_INFO, solve, lerp, smooth, seg, BODY } from "./kin.js";
 import { createAudio } from "./audio.js";
 
@@ -168,10 +168,12 @@ async function run(root, ctx, h) {
   const barbell = createBarbell(plates, maps, sfx); scene.add(barbell.group);
   const bowl = createBowl(); bowl.pivot.position.set(STATIONS.bowl.pos[0], .93, STATIONS.bowl.pos[2]); scene.add(bowl.pivot);
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
-  /* corps réaliste (salle/body/) ; s'il ne se charge pas (hors ligne avant mise en cache), repli sur l'athlète généré en code */
-  const realBody = await loadBody().then(() => true, e => { console.warn("Salle : corps réaliste indisponible, repli sur l'athlète procédural", e); return false; });
-  if (h.dead) return;
-  const createAthlete = l => realBody ? createRealAthlete(l) : createProcAthlete(l);
+  /* personnage stylisé (salle/hero/, écran test du brief DA) ; s'il ne se charge pas (hors ligne avant mise en cache),
+     repli sur l'athlète généré en code. L'autre gabarit se charge à la demande, quand l'éditeur le choisit. */
+  const heroOK = { m: false, f: false };
+  const wantHero = sex => loadHero(sex).then(() => { heroOK[sex] = true; return true; }, e => { console.warn("Salle : personnage stylisé indisponible, repli sur l'athlète procédural", e); return false; });
+  await wantHero(look.sex); if (h.dead) return;
+  const createAthlete = l => heroOK[l.sex] ? createHeroAthlete(l) : createProcAthlete(l);
   let athlete = createAthlete(look); scene.add(athlete.group);
   athlete.setInk(cssVar("--ink") || "#1E2328");
   bag.push(() => { athlete.dispose(); barbell.dispose(); bowl.dispose(); fx.dispose(); });
@@ -409,7 +411,8 @@ async function run(root, ctx, h) {
   /* ---------- éditeur « Ton athlète » ---------- */
   const SKIN_N = ["Très clair", "Clair", "Mat", "Hâlé", "Brun", "Foncé"], HAIR_N = ["Noir", "Châtain foncé", "Châtain", "Blond", "Gris"];
   const CLOTH_N = ["Anthracite", "Noir", "Blanc cassé", "Rouge", "Bleu", "Vert", "Or", "Violet"];
-  const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Queue-de-cheval" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
+  const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Queue-de-cheval", chignons: "Chignons", long: "Mi-longs" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
+  const SEX_N = { m: "Homme", f: "Femme" }, RENDER_N = { cel: "Cel-shading", peint: "Peint" };
   const avState = { tab: "corps" };
   const swatches = (k, list, names) => `<div class="sl-sw-row" role="radiogroup" aria-label="${esc(AVL[k])}">${list.map((c, i) =>
     `<button class="sl-swatch" role="radio" data-k="${k}" data-val="${c}" aria-checked="${look[k] === c}" aria-label="${esc(names[i])}" style="--c:${c}"></button>`).join("")}</div>`;
@@ -418,21 +421,22 @@ async function run(root, ctx, h) {
   const slider = (k, lo, hi) => `<label class="sl-slider"><span class="sl-slab">${esc(AVL[k])}</span>
     <input type="range" min="0" max="100" step="1" data-k="${k}" value="${Math.round(look[k] * 100)}" aria-valuetext="${esc(lo)} à ${esc(hi)} : ${Math.round(look[k] * 100)} %">
     <span class="sl-sends"><span>${esc(lo)}</span><span>${esc(hi)}</span></span></label>`;
-  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Tee-shirt", shorts: "Short", shoe: "Chaussures" };
-  const AV_MOVES = [["idle", "Au repos"], ["bsq", "Squat"], ["ohs", "Bras tendus"]];
+  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Tee-shirt", shorts: "Short", shoe: "Chaussures et liserés", sex: "Personnage", render: "Rendu" };
+  const AV_MOVES = [["idle", "Au repos"], ["bsq", "Squat"], ["press", "Développé"], ["pullup", "Traction"]];
   function renderAvatar() {
     root.querySelectorAll("[data-avtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.avtab === avState.tab));
     const t = avState.tab, lab = k => `<p class="sl-slab">${esc(AVL[k])}</p>`;
+    const hero = !!athlete.hero, styles = hero ? heroStyles(look.sex) : D.LOOK.hairStyle.slice(0, 4);
     el("avbody").innerHTML = t === "corps"
-      ? `${slider("build", "Fine", "Large")}${slider("muscle", "Sec", "Massif")}${slider("waist", "Fine", "Épaisse")}
+      ? `${lab("sex")}${chips("sex", D.LOOK.sex, SEX_N)}${lab("render")}${chips("render", D.LOOK.render, RENDER_N)}
          <p class="sl-slab">Aperçu</p><div class="sl-row" role="radiogroup" aria-label="Aperçu">${AV_MOVES.map(([m, n]) => `<button class="sl-chip" role="radio" data-move="${m}" aria-checked="${ex.motion === m}">${n}</button>`).join("")}</div>
-         <p class="sl-note">La taille reste fixe : c'est elle qui garde les mains sur la barre et les pieds au sol dans chaque mouvement.</p>`
+         <p class="sl-note">Écran test du nouveau personnage : choisis le rendu que tu préfères. La taille reste fixe, c'est elle qui garde les mains sur la barre et les pieds au sol.</p>`
       : t === "visage"
-      ? `${lab("skin")}${swatches("skin", D.LOOK.skin, SKIN_N)}${lab("hairStyle")}${chips("hairStyle", D.LOOK.hairStyle, STYLE_N)}
-         ${lab("hair")}${swatches("hair", D.LOOK.hair, HAIR_N)}${lab("beard")}${chips("beard", D.LOOK.beard, BEARD_N)}`
+      ? `${lab("skin")}${swatches("skin", D.LOOK.skin, SKIN_N)}${lab("hairStyle")}${chips("hairStyle", styles, STYLE_N)}
+         ${lab("hair")}${swatches("hair", D.LOOK.hair, HAIR_N)}${look.sex === "f" && hero ? "" : lab("beard") + chips("beard", hero ? ["non", "pleine"] : D.LOOK.beard, BEARD_N)}`
       : `${lab("tee")}${swatches("tee", D.LOOK.cloth, CLOTH_N)}${lab("shorts")}${swatches("shorts", D.LOOK.cloth, CLOTH_N)}${lab("shoe")}${swatches("shoe", D.LOOK.cloth, CLOTH_N)}
-         <p class="sl-slab">Accessoires</p><div class="sl-row">${[["band", "Bandeau"], ["belt", "Ceinture"], ["sleeves", "Genouillères"]].map(([k, n]) =>
-           `<button class="sl-chip" data-tog="${k}" aria-pressed="${!!look[k]}">${n}</button>`).join("")}</div>`;
+         ${hero ? `<p class="sl-note">Accessoires, patchs et sac arrivent après la validation de cet écran test.</p>` : `<p class="sl-slab">Accessoires</p><div class="sl-row">${[["band", "Bandeau"], ["belt", "Ceinture"], ["sleeves", "Genouillères"]].map(([k, n]) =>
+           `<button class="sl-chip" data-tog="${k}" aria-pressed="${!!look[k]}">${n}</button>`).join("")}</div>`}`;
   }
   let rebT = null, saveLookT = null; bag.push(() => { clearTimeout(rebT); clearTimeout(saveLookT); });
   function rebuildAthlete() {
@@ -443,7 +447,11 @@ async function run(root, ctx, h) {
   }
   function setLook(k, val, now) {
     look = D.normLook({ ...look, [k]: val });
-    clearTimeout(rebT); rebT = setTimeout(rebuildAthlete, now ? 0 : 70);
+    /* changement de gabarit : la coupe suit (chaque gabarit a ses coupes), le maillage se charge d'abord */
+    if (k === "sex") { const st = heroStyles(look.sex); if (!st.includes(look.hairStyle)) look.hairStyle = st[0]; if (look.sex === "f") look.beard = "non"; }
+    clearTimeout(rebT);
+    if (!heroOK[look.sex]) { const want = look; wantHero(look.sex).then(() => { if (!h.dead && look === want) { rebuildAthlete(); renderAvatar(); } }); }
+    else rebT = setTimeout(rebuildAthlete, now ? 0 : 70);
     clearTimeout(saveLookT); saveLookT = setTimeout(() => { salle = D.setAvatar(salle, look); ctx.saveSalle(salle); }, 500);
   }
   if (AV) {

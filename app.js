@@ -167,7 +167,7 @@ let salleHandle=null;
 /* version du module de la Salle dans son URL : un navigateur qui garde un ancien salle.js en cache HTTP
    (vu sur iPhone le 15/11, copie servie sans service worker) charge forcément le nouveau.
    À changer à chaque modification de salle/salle.js (le service worker retrouve la copie hors ligne sans la requête). */
-const SALLE_V = "36";
+const SALLE_V = "37";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
   setAccent("var(--cf-accent)");

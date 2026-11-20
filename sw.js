@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v36";
+const CACHE = "perflab-v37";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -21,19 +21,16 @@ const SHELL = [
   "./salle/salle.js",
   "./salle/kin.js",
   "./salle/athlete.js",
-  "./salle/athlete2.js",
-  "./salle/body/athlete.json",
-  "./salle/body/athlete.bin",
-  "./salle/body/skin.jpg",
-  "./salle/body/suit_n.jpg",
-  "./salle/body/suit_ao.jpg",
-  "./salle/body/shoes.jpg",
-  "./salle/body/hair-court.webp",
-  "./salle/body/hair-degrade.webp",
-  "./salle/body/hair-chignon.webp",
-  "./salle/body/brows.webp",
-  "./salle/body/lashes.webp",
-  "./salle/body/eye.webp",
+  "./salle/athlete3.js",
+  "./salle/hero/m.json",
+  "./salle/hero/m.bin",
+  "./salle/hero/f.json",
+  "./salle/hero/f.bin",
+  "./salle/hero/skin-m.jpg",
+  "./salle/hero/skin-f.jpg",
+  "./salle/hero/hair1.webp",
+  "./salle/hero/hair2.webp",
+  "./salle/hero/eye.webp",
   "./salle/room.js",
   "./salle/gear.js",
   "./salle/textures.js",

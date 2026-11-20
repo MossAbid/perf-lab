@@ -102,5 +102,14 @@ Demande de Moss : un corps plus réaliste, avec le créateur de personnage de Mo
 - Défauts connus : bord des cheveux net (découpe alpha), ourlet du short irrégulier, pouce non enroulé sur la barre, bras étirés de 22 % pour coller aux longueurs de `kin.js`, crâne rasé un peu inégal.
 - Cache v36.
 
+## Écran test du personnage stylisé (brief DA, 20/11)
+Le corps MakeHuman est rejeté (« grinçant », personnalisation réduite à des couleurs, tee déchiré sous l'aisselle). Brief DA validé par Moss dans Claude Docs : personnage stylisé semi-réaliste, inventé, homme et femme dès le départ, sources gratuites seulement, récompenses et trophées plus tard.
+- Source : pack « Universal Base Characters » de Quaternius (CC0), gabarits « Superhero » homme et femme. VRoid écarté : les seuls modèles CC0 sont des visages animé, hors brief.
+- `tools/athlete-build/hero.mjs` convertit sur les os de `kin.js` comme pour MakeHuman ; la tenue (tee à liserés, brassière, short à ceinture contrastée, chaussettes) est taillée dans le maillage du corps : mêmes sommets, mêmes poids, elle ne se déchire pas et ne laisse pas passer la peau bras levés (vérifié en développé et en traction). Chaussures construites par le convertisseur.
+- Deux rendus à départager sur iPhone : « Cel-shading » (aplats trois tons + liseré) et « Peint » (matières mates, sans liseré).
+- Éditeur : Corps = personnage (homme / femme), rendu, aperçu (repos, squat, développé, traction) ; Visage = teint, coupe (homme : court, rasé ; femme : chignons, mi-longs, rasé), couleur, barbe (homme) ; Tenue = haut, short, chaussures et liserés. Curseurs de carrure et accessoires mis de côté pour cet écran.
+- Poids : `salle/hero/` 1 Mo (contre 2,4 Mo). Mesures headless (densité 3) : 60 i/s dans les trois niveaux.
+- Cache v37, `SALLE_V` 37.
+
 ## Prochaine action proposée
-Test sur iPhone par Moss via la copie wifi, corrections selon son retour (rack avant, épaules, performance). Merge sur `main` seulement avec son feu vert.
+Moss juge l'écran test sur iPhone (copie Vercel) : style, allure, rendu préféré, tenue bras levés, fluidité. Si validé : catalogue de pièces, patchs, sac, puis système de récompenses. Merge sur `main` seulement avec son feu vert.
