@@ -292,7 +292,7 @@ export const MOTIONS = {
     const k = t < .15 ? 0 : t < .5 ? smooth(seg(t, .15, .5)) : t < .6 ? 1 : t < .95 ? 1 - smooth(seg(t, .6, .95)) : 0;
     const Bw = [0, RIG_BAR[1] - B.palm, RIG_BAR[2] - B.palmN], shrug = 1 - .5 * k;
     const D = Math.sqrt((B.ua + B.fa - .004) ** 2 - (HANG_GRIP - B.sh + .015 * shrug) ** 2), R = .46 + .045 * shrug;
-    const rho = lerp(D + R - .002, 1.0, k), g = -.16 * k;
+    const rho = lerp(D + R - .002, .86, k), g = -.16 * k;   // .86 : bassin rapproché de la barre, buste en arrière → cuisse/tronc ≈ 39° (19° avant : jambes dans le ventre)
     const P = [0, Bw[1] - rho * Math.cos(g), Bw[2] + rho * Math.sin(g)];
     const S = ik2(Bw, P, D, R, [0, 0, -1]).mid, phi = Math.atan2(S[2] - P[2], S[1] - P[1]);
     const aTop = Math.atan2(RIG_BAR[2] - P[2] + .0, -(RIG_BAR[1] - P[1]));

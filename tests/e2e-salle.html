@@ -125,6 +125,8 @@
     ok("personnage stylisé chargé (homme, cel-shading)", d.athlete.hero === true && d.look.sex === "m" && d.look.render === "cel");
     const a0 = d.athlete; q('[data-k="sex"][data-val="f"]').click(); await until(() => d.athlete !== a0 && d.look.sex === "f", 8000); await tick(50);
     ok("femme : gabarit chargé à la demande, coupe de son gabarit", d.athlete.hero === true && d.look.hairStyle === "chignons" && !!q('[data-k="sex"][data-val="f"][aria-checked="true"]'));
+    const aM = d.athlete; q('[data-k="render"][data-val="mixte"]').click(); await tick(150);
+    ok("rendu mixte : reconstruit, liseré fin conservé, matières physiques", d.athlete !== aM && d.look.render === "mixte" && d.athlete.group.children.some(c => /liseré/.test(c.name)) && d.athlete.MAT.skin.isMeshStandardMaterial);
     const a1 = d.athlete; q('[data-k="render"][data-val="peint"]').click(); await tick(150);
     ok("rendu peint : l'athlète est reconstruit en direct, sans liseré", d.athlete !== a1 && d.look.render === "peint" && !d.athlete.group.children.some(c => /liseré/.test(c.name)));
     q('[data-k="sex"][data-val="m"]').click(); await until(() => d.athlete.hero && d.look.sex === "m"); await tick(150);

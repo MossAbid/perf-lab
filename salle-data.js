@@ -170,7 +170,7 @@
     hair: ["#1f1a17", "#4a3020", "#8a5a35", "#c9a06a", "#9a9a96"],
     cloth: ["#2b3138", "#16181b", "#f2f0ea", "#b8382c", "#2f5d8c", "#3e6b4f", "#c9962e", "#6b3fa0"],
     hairStyle: ["court", "degrade", "ras", "chignon", "chignons", "long"], beard: ["non", "courte", "pleine"],
-    sex: ["m", "f"], render: ["cel", "peint"]
+    sex: ["m", "f"], render: ["cel", "mixte", "peint"]
   };
   const DEFAULT_LOOK = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
     tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false };

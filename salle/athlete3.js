@@ -5,7 +5,9 @@
    animation. La tenue est taillée dans le corps (mêmes sommets et mêmes poids que la peau).
    loadHero(sex) charge et met en cache ; createAthlete(look) est synchrone ensuite.
    look : { sex: "m" | "f", render: "cel" | "peint", skin, hair, hairStyle, beard, tee, shorts, shoe }
-   - « cel » : ombrage en aplats (trois tons) + liseré ; « peint » : matières mates, sans liseré.
+   - « cel » : ombrage en aplats (trois tons) + liseré ; « peint » : matières mates, sans liseré ;
+     « mixte » (07/12, entre les deux) : matières physiques (reflets, ombres portées) dont la lumière directe passe
+     en deux paliers adoucis, plus un liseré fin et brun.
    ================================================================================================ */
 import * as T from "./vendor/three.module.min.js";
 import { solve, REST } from "./kin.js";
@@ -53,12 +55,20 @@ export function loadHero(sex) {
   return pending[sex];
 }
 
+/* « mixte » : la lumière directe (N·L) passe en deux paliers aux bords adoucis, l'environnement reste physique */
+const NL = "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );";
+function bandLight(sh) {
+  if (!sh.fragmentShader.includes("#include <lights_physical_pars_fragment>")) return;
+  sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", T.ShaderChunk.lights_physical_pars_fragment.replace(NL,
+    "float nl0 = dot( geometryNormal, directLight.direction );\n\tfloat dotNL = mix( saturate( nl0 ), .38 * smoothstep( -.04, .06, nl0 ) + .62 * smoothstep( .28, .4, nl0 ), .9 );"));
+}
+
 const ratio = (hex, ref) => { const a = new T.Color(hex), b = new T.Color(ref); return new T.Color(Math.min(1.6, a.r / b.r), Math.min(1.6, a.g / b.g), Math.min(1.6, a.b / b.b)); };
 
 export function createAthlete(look) {
   const L0 = Object.assign({}, DEF, look || {}), sex = L0.sex === "f" ? "f" : "m", HB = CACHE[sex];
   if (!HB) throw new Error("athlete3 : loadHero() d'abord");
-  const X = HB.tex, cel = L0.render !== "peint";
+  const X = HB.tex, mode = L0.render === "peint" || L0.render === "mixte" ? L0.render : "cel", cel = mode === "cel", mix = mode === "mixte";
   const S0 = solve(REST), R0 = S0.bones, J0 = S0.J;
 
   /* ---------- os (même ordre que le convertisseur) ---------- */
@@ -78,8 +88,12 @@ export function createAthlete(look) {
   const skeleton = new T.Skeleton(bones, names.map(n => new T.Matrix4().makeTranslation(-restO[n][0], -restO[n][1], -restO[n][2])));
 
   /* ---------- matières ---------- */
-  const mk = o => cel ? new T.MeshToonMaterial(Object.assign({ gradientMap: X.ramp }, o.map ? { map: o.map } : {}, { color: o.color, side: o.side || T.FrontSide }))
-    : new T.MeshStandardMaterial(Object.assign({ metalness: 0, roughness: o.rough == null ? .85 : o.rough }, o.map ? { map: o.map } : {}, { color: o.color, side: o.side || T.FrontSide }));
+  const mk = o => {
+    if (cel) return new T.MeshToonMaterial(Object.assign({ gradientMap: X.ramp }, o.map ? { map: o.map } : {}, { color: o.color, side: o.side || T.FrontSide }));
+    const m = new T.MeshStandardMaterial(Object.assign({ metalness: 0, roughness: o.rough == null ? .85 : o.rough }, o.map ? { map: o.map } : {}, { color: o.color, side: o.side || T.FrontSide }));
+    if (mix) { m.onBeforeCompile = bandLight; m.customProgramCacheKey = () => "mixte"; }
+    return m;
+  };
   const hairC = new T.Color(L0.hair).multiplyScalar(1.9).addScalar(.02), accent = new T.Color(L0.shoe);
   const MAT = {
     skin: mk({ map: X.skin, color: ratio(L0.skin, DEF.skin), rough: .62 }),
@@ -89,8 +103,8 @@ export function createAthlete(look) {
     hair1: mk({ map: X.hair1, color: hairC, side: T.DoubleSide, rough: .7 }), hair2: mk({ map: X.hair2, color: hairC, side: T.DoubleSide, rough: .7 })
   };
   /* liseré : la même géométrie, retournée et gonflée le long des normales */
-  const lineMat = cel ? new T.MeshBasicMaterial({ color: 0x1b1512, side: T.BackSide }) : null;
-  if (lineMat) lineMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed += normalize( objectNormal ) * 0.0042;"); };
+  const lineMat = cel || mix ? new T.MeshBasicMaterial({ color: cel ? 0x1b1512 : 0x2a1f1a, side: T.BackSide }) : null, lineW = cel ? "0.0042" : "0.0032";
+  if (lineMat) { lineMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed += normalize( objectNormal ) * " + lineW + ";"); }; lineMat.customProgramCacheKey = () => "line" + lineW; }
   const BASE = {}; for (const k in MAT) BASE[k] = MAT[k].color.clone();
   const lineBase = lineMat ? lineMat.color.clone() : null;
 

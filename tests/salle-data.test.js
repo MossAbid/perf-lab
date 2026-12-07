@@ -112,7 +112,7 @@ t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le b
   assert.equal(l.belt, true); assert.equal(l.sleeves, false);
   assert.equal(l.sex, "m"); assert.equal(l.render, "cel", "personnage stylisé : homme en cel-shading par défaut");
   const g = S.normLook({ sex: "F", render: "peint", hairStyle: "chignons" }); assert.equal(g.sex, "f"); assert.equal(g.render, "peint"); assert.equal(g.hairStyle, "chignons");
-  assert.equal(S.normLook({ sex: "x", render: "3d" }).sex, "m"); assert.equal(S.normLook({ render: "3d" }).render, "cel");
+  assert.equal(S.normLook({ render: "mixte" }).render, "mixte", "rendu mixte (entre cel et peint)"); assert.equal(S.normLook({ sex: "x", render: "3d" }).sex, "m"); assert.equal(S.normLook({ render: "3d" }).render, "cel");
   const a = S.setAvatar(S.newSalle(), { tee: "#b8382c" }, 10), b = S.setAvatar(S.newSalle(), { tee: "#2f5d8c" }, 20);
   assert.equal(S.mergeSalle(a, b).avatar.tee, "#2f5d8c"); assert.equal(S.mergeSalle(b, a).avatar.tee, "#2f5d8c");
   assert.equal(S.mergeSalle(S.newSalle(), S.newSalle()).avatar, undefined);
