@@ -80,6 +80,17 @@
 .sl-swatch{width:44px; height:44px; border-radius:var(--r-pill); border:2px solid var(--line-strong); background:var(--c); padding:0}
 .sl-swatch[aria-checked="true"]{border-color:var(--ink); box-shadow:0 0 0 3px var(--sl-well), 0 0 0 5px var(--cf-accent)}
 .sl-chip[aria-pressed="true"]{border-color:var(--ink); background:var(--sl-well); font-weight:var(--fw-medium)}
+/* onglet Sac : patchs (vignette, nom, condition si verrouillé) et objets */
+.sl-patches{display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--sp-2)}
+.sl-patch{display:flex; flex-direction:column; align-items:center; gap:var(--sp-1); min-height:44px; padding:var(--sp-2); border-radius:var(--r-ctl); border:1px solid var(--line-strong); background:transparent; font-size:var(--fs-xs); text-align:center}
+.sl-patch img{width:64px; height:64px}
+.sl-patch[aria-pressed="true"]{border-color:var(--ink); background:var(--sl-well); font-weight:var(--fw-medium)}
+.sl-patch[aria-disabled="true"], .sl-chip[aria-disabled="true"]{border-style:dashed; color:var(--muted)}
+.sl-patch[aria-disabled="true"] img{filter:grayscale(1); opacity:.4}
+.sl-lock{display:flex; gap:var(--sp-1); align-items:flex-start; font-size:var(--fs-2xs); text-align:left}
+.sl-lock svg{flex:none; width:12px; height:12px; margin-top:2px}
+.sl-chip svg{width:14px; height:14px; vertical-align:-2px; margin-right:var(--sp-1)}
+.sl-wrap{display:flex; flex-wrap:wrap; gap:var(--sp-2)}
 .sl-legend{list-style:none; margin:var(--sp-3) 0 0; padding:0; display:grid; gap:var(--sp-2); font-size:var(--fs-sm)}
 .sl-legend li{display:flex; align-items:center; gap:var(--sp-3)}
 .sl-sw{width:24px; height:14px; border-radius:var(--r-chip); flex:none; border:1px solid var(--line)}

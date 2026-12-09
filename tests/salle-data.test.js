@@ -113,6 +113,11 @@ t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le b
   assert.equal(l.sex, "m"); assert.equal(l.render, "cel", "personnage stylisé : homme en cel-shading par défaut");
   const g = S.normLook({ sex: "F", render: "peint", hairStyle: "chignons" }); assert.equal(g.sex, "f"); assert.equal(g.render, "cel", "rendu peint retiré : un profil enregistré en peint retombe sur cel"); assert.equal(g.hairStyle, "chignons");
   assert.equal(S.normLook({ render: "mixte" }).render, "mixte", "rendu mixte"); assert.equal(S.normLook({ sex: "x", render: "3d" }).sex, "m"); assert.equal(S.normLook({ render: "3d" }).render, "cel");
+  /* sac : patchs et objets gagnés seulement, 3 emplacements, sans doublon ; valeur inconnue ignorée */
+  const k = S.normLook({ bagColor: "#B8382C", patches: ["chalk", "pr", "chalk", "inconnu", "jour1", "base", "norep"], items: ["ceinture", "gourde", "gourde", 3] });
+  assert.equal(k.bagColor, "#b8382c"); assert.deepStrictEqual(k.patches, ["chalk", "jour1", "base"]); assert.deepStrictEqual(k.items, ["gourde"]);
+  assert.deepStrictEqual(S.normLook({ patches: "x", items: null }).patches, S.DEFAULT_LOOK.patches); assert.deepStrictEqual(S.normLook({ patches: [] }).patches, []);
+  assert.notStrictEqual(S.normLook({}).patches, S.DEFAULT_LOOK.patches, "le défaut n'est jamais partagé");
   const a = S.setAvatar(S.newSalle(), { tee: "#b8382c" }, 10), b = S.setAvatar(S.newSalle(), { tee: "#2f5d8c" }, 20);
   assert.equal(S.mergeSalle(a, b).avatar.tee, "#2f5d8c"); assert.equal(S.mergeSalle(b, a).avatar.tee, "#2f5d8c");
   assert.equal(S.mergeSalle(S.newSalle(), S.newSalle()).avatar, undefined);

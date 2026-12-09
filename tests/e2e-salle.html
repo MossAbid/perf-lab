@@ -121,7 +121,7 @@
     window.PLSalleHandle = null; act("avatar").click();
     await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; await frames(3); d = window.PLSalleHandle.debug;
     ok("éditeur : ouvert sur #/salle/avatar, retour vers la Salle, sans onglets de la vitrine", location.hash === "#/salle/avatar" && q(".sl-hud a").getAttribute("href") === "#/salle" && q(".sl-seg").hidden && !q('.sl-pane[data-p="avatar"]').hidden);
-    ok("éditeur : trois onglets Corps, Visage, Tenue", [...document.querySelectorAll("[data-avtab]")].map(b => b.textContent).join("|") === "Corps|Visage|Tenue");
+    ok("éditeur : quatre onglets Corps, Visage, Tenue, Sac", [...document.querySelectorAll("[data-avtab]")].map(b => b.textContent).join("|") === "Corps|Visage|Tenue|Sac");
     ok("personnage stylisé chargé (homme, cel-shading)", d.athlete.hero === true && d.look.sex === "m" && d.look.render === "cel");
     const a0 = d.athlete; q('[data-k="sex"][data-val="f"]').click(); await until(() => d.athlete !== a0 && d.look.sex === "f", 8000); await tick(50);
     ok("femme : gabarit chargé à la demande, coupe de son gabarit", d.athlete.hero === true && d.look.hairStyle === "chignons" && !!q('[data-k="sex"][data-val="f"][aria-checked="true"]'));
@@ -136,9 +136,26 @@
     q('[data-k="tee"][data-val="#2f5d8c"]').click(); await tick(150);
     ok("tenue : tee bleu", d.look.tee === "#2f5d8c" && d.athlete.MAT.top.color.getHexString() === "2f5d8c");
     ok("taille fixe : la cinématique ne change pas (mains sur la barre)", typeof d.athlete.update === "function");
+    /* onglet Sac (écran test) : couleur, patchs sur le velcro, objets sortis, verrouillés lisibles, zoom */
+    q('[data-avtab="sac"]').click(); await frames(2);
+    ok("sac : posé dans la scène, 3 patchs et 3 objets par défaut", !!d.sac && d.sac.group.parent && d.sac.slots.filter(m => m.visible).length === 3 && Object.values(d.sac.items).filter(g => g.visible).length === 3);
+    ok("sac : 6 patchs dont 2 verrouillés avec leur condition, 6 objets dont 2 verrouillés", document.querySelectorAll(".sl-patch").length === 6 && document.querySelectorAll('.sl-patch[aria-disabled="true"] .sl-lock').length === 2 && document.querySelectorAll("[data-item]").length === 6 && document.querySelectorAll('[data-item][aria-disabled="true"]').length === 2);
+    q('[data-k="bagColor"][data-val="#b8382c"]').click(); await frames(2);
+    ok("sac : couleur choisie", d.look.bagColor === "#b8382c" && q('[data-k="bagColor"][data-val="#b8382c"]').getAttribute("aria-checked") === "true");
+    q('[data-patch="chalk"]').click(); await frames(1);
+    ok("sac : pas de 4e patch sur 3 emplacements", d.look.patches.length === 3 && !d.look.patches.includes("chalk"));
+    q('[data-patch="norep"]').click(); await frames(1); q('[data-patch="chalk"]').click(); await frames(2);
+    ok("sac : un patch retiré, un autre posé à sa place", d.look.patches.join() === "jour1,base,chalk" && q('[data-patch="chalk"]').getAttribute("aria-pressed") === "true" && d.sac.slots[2].visible);
+    q('[data-patch="pr"]').click(); q('[data-item="ceinture"]').click(); await frames(1);
+    ok("sac : un verrouillé ne se pose pas", !d.look.patches.includes("pr") && !d.look.items.includes("ceinture"));
+    q('[data-item="poignets"]').click(); q('[data-item="gourde"]').click(); await frames(2);
+    ok("sac : objets sortis et rangés", d.look.items.join() === "maniques,magnesie,poignets" && d.sac.items.poignets.visible && !d.sac.items.gourde.visible);
+    const r0 = d.goal.r; q("[data-zoom]").click(); await frames(1);
+    ok("sac : vue de près et retour", d.avState.zoom && d.goal.r < 2 && r0 > 4 && /Revenir/.test(q("[data-zoom]").textContent));
+    q("[data-zoom]").click(); q('[data-avtab="tenue"]').click(); await frames(1);
     await tick(700);
     const saved = S.lookOf(St.get(pid()));
-    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c");
+    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
     await goto("/"); await tick(200);
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
