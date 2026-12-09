@@ -127,8 +127,7 @@
     ok("femme : gabarit chargé à la demande, coupe de son gabarit", d.athlete.hero === true && d.look.hairStyle === "chignons" && !!q('[data-k="sex"][data-val="f"][aria-checked="true"]'));
     const aM = d.athlete; q('[data-k="render"][data-val="mixte"]').click(); await tick(150);
     ok("rendu mixte : reconstruit, liseré fin conservé, matières physiques", d.athlete !== aM && d.look.render === "mixte" && d.athlete.group.children.some(c => /liseré/.test(c.name)) && d.athlete.MAT.skin.isMeshStandardMaterial);
-    const a1 = d.athlete; q('[data-k="render"][data-val="peint"]').click(); await tick(150);
-    ok("rendu peint : l'athlète est reconstruit en direct, sans liseré", d.athlete !== a1 && d.look.render === "peint" && !d.athlete.group.children.some(c => /liseré/.test(c.name)));
+    ok("rendu peint retiré : deux choix seulement (cel, mixte)", !q('[data-k="render"][data-val="peint"]') && document.querySelectorAll('[data-k="render"]').length === 2);
     q('[data-k="sex"][data-val="m"]').click(); await until(() => d.athlete.hero && d.look.sex === "m"); await tick(150);
     q('[data-avtab="visage"]').click(); await frames(1);
     q('[data-k="skin"][data-val="#7e4e33"]').click(); q('[data-k="beard"][data-val="pleine"]').click(); await tick(100);
@@ -139,7 +138,7 @@
     ok("taille fixe : la cinématique ne change pas (mains sur la barre)", typeof d.athlete.update === "function");
     await tick(700);
     const saved = S.lookOf(St.get(pid()));
-    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "peint" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c");
+    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c");
     await goto("/"); await tick(200);
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
