@@ -170,9 +170,10 @@ async function run(root, ctx, h) {
   const barbell = createBarbell(plates, maps, sfx); scene.add(barbell.group);
   const bowl = createBowl(); bowl.pivot.position.set(STATIONS.bowl.pos[0], .93, STATIONS.bowl.pos[2]); scene.add(bowl.pivot);
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
-  /* le sac (écran test) : posé sur le plateau, devant la barre, dans l'éditeur seulement */
-  const SAC_POS = [.8, .04, 1.0], sac = AV ? createSac(D.BAG) : null;
-  if (sac) { sac.group.position.set(SAC_POS[0], SAC_POS[1], SAC_POS[2]); sac.group.rotation.y = .5; sac.set(look); scene.add(sac.group); bag.push(() => sac.dispose()); }
+  /* le coin de l'athlète (écran test) : banc et sac à droite du plateau, entre le plateau et le tapis, hors du passage */
+  const SAC_POS = [1.61, 0, .57], sac = createSac(D.BAG, maps);   // SAC_POS : le sac lui-même, pour la vue de près
+  sac.group.position.set(1.63, 0, .15); sac.group.rotation.y = -Math.PI / 2; sac.set(look); scene.add(sac.group); bag.push(() => sac.dispose());
+  if (room.setRecords) room.setRecords(BLK ? [] : ctx.records || []);
   /* personnage stylisé (salle/hero/, écran test du brief DA) ; s'il ne se charge pas (hors ligne avant mise en cache),
      repli sur l'athlète généré en code. L'autre gabarit se charge à la demande, quand l'éditeur le choisit. */
   const heroOK = { m: false, f: false };
@@ -214,8 +215,8 @@ async function run(root, ctx, h) {
   function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]);
     if (AV && name === stationOf()) { goal.az = .35; goal.pol = 1.45; goal.r = 4.3; goal.target.y = .86;   // éditeur : l'athlète en pied, de trois quarts face
       if (sac && avState.tab === "sac") {   // onglet Sac : l'athlète et son sac, ou le sac de près
-        if (avState.zoom) { goal.az = .5; goal.pol = 1.3; goal.r = 1.3; goal.target.set(SAC_POS[0], SAC_POS[1] + .4, SAC_POS[2]); }
-        else { goal.r = 4.9; goal.target.set(.36, .9, .4); } } }
+        if (avState.zoom) { goal.az = -.9; goal.pol = 1.25; goal.r = 1.35; goal.target.set(SAC_POS[0], SAC_POS[1] + .36, SAC_POS[2] - .08); }
+        else { goal.az = .2; goal.r = 5.9; goal.target.set(.8, 1.0, .3); } } }
   }
   let exT = 0, popT = 1, curMotion = ex.motion, resting = false, frozen = null;
   const intro = { t: reduce || BLK || AV ? 1 : 0, start: null };   // en plein entraînement, pas d'intro
@@ -289,7 +290,7 @@ async function run(root, ctx, h) {
     /* ombres de contact */
     for (let i = 0; i < 2; i++) { const a = S.J.ankle[i], h = Math.max(0, a[1] - .07); feet[i].position.set(sp.x + a[0], sp.y + .006, sp.z + a[2] + .06); feet[i].material.opacity = .5 * Math.max(0, 1 - h / .5) * (1 - flat); feet[i].scale.setScalar(1 + h * 1.5); }
     bowl.step(dt, state.pane === "bol"); fx.step(dt, reduce); lightForReady(dt);
-    clockAcc += dt; if (clockAcc > 5) { clockAcc = 0; room.tick(new Date()); }
+    clockAcc += dt; if (clockAcc > .2) { clockAcc = 0; room.tick(new Date(), rest ? (state.restUntil - now) / 1000 : 0); }
     const vs = viewStation(), L = room.lights; tmp2.set(STATIONS[vs].pos[0], vs === "bowl" ? .9 : .8, STATIONS[vs].pos[2]);
     if (vs === "board") tmp2.set(STATIONS.platform.pos[0], .8, STATIONS.platform.pos[2]);
     L.key.target.position.lerp(tmp2, Math.min(1, dt * 3)); L.key.position.lerp(tmp.copy(tmp2).add(V([1.4, 3.15, 2.4])), Math.min(1, dt * 3));
@@ -335,7 +336,8 @@ async function run(root, ctx, h) {
   function tapPick(e) {
     const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     if (ray.intersectObject(bowl.mesh).length) { showPane("bol"); return; }
-    if (sac && ray.intersectObjects(sac.pick, false).length) { sfx.click(); if (avState.tab !== "sac") { avState.tab = "sac"; avIdle(); avState.zoom = true; } else avState.zoom = !avState.zoom; goalTo(viewStation()); renderAvatar(); return; }
+    if (!AV && !BLK && ray.intersectObjects(sac.pick, false).length) { location.hash = "#/salle/avatar"; return; }   // vitrine : toucher le sac ouvre « Ton athlète »
+    if (AV && ray.intersectObjects(sac.pick, false).length) { sfx.click(); if (avState.tab !== "sac") { avState.tab = "sac"; avIdle(); avState.zoom = true; } else avState.zoom = !avState.zoom; goalTo(viewStation()); renderAvatar(); return; }
     if (lastS) { const J = lastS.J, c = tmp.set(J.P[0], (J.P[1] + J.C[1]) / 2, (J.P[2] + J.C[2]) / 2).add(athlete.group.position);
       if (ray.ray.distanceSqToPoint(c) < .2) { const g = lastS.pose.bar ? barPos.clone() : c.clone(); fx.burst(g, 50, .8); sfx.chalk(); } }
   }
@@ -432,7 +434,7 @@ async function run(root, ctx, h) {
   const slider = (k, lo, hi) => `<label class="sl-slider"><span class="sl-slab">${esc(AVL[k])}</span>
     <input type="range" min="0" max="100" step="1" data-k="${k}" value="${Math.round(look[k] * 100)}" aria-valuetext="${esc(lo)} à ${esc(hi)} : ${Math.round(look[k] * 100)} %">
     <span class="sl-sends"><span>${esc(lo)}</span><span>${esc(hi)}</span></span></label>`;
-  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Tee-shirt", shorts: "Short", shoe: "Chaussures et liserés", sex: "Personnage", render: "Rendu", bagColor: "Couleur du sac" };
+  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Tee-shirt", shorts: "Short", shoe: "Chaussures", sex: "Personnage", render: "Rendu", bagColor: "Couleur du sac", teePrint: "Motif du haut", socks: "Chaussettes", trim: "Liserés" };
   const AV_MOVES = [["idle", "Au repos"], ["bsq", "Squat"], ["press", "Développé"], ["pullup", "Traction"]];
   function renderAvatar() {
     root.querySelectorAll("[data-avtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.avtab === avState.tab));
@@ -447,7 +449,7 @@ async function run(root, ctx, h) {
          ${lab("hair")}${swatches("hair", D.LOOK.hair, HAIR_N)}${look.sex === "f" && hero ? "" : lab("beard") + chips("beard", hero ? ["non", "pleine"] : D.LOOK.beard, BEARD_N)}`
       : t === "sac"
       ? `<div class="sl-row"><button class="sl-chip" data-zoom aria-pressed="${avState.zoom}">${avState.zoom ? "Revenir à l'athlète" : "Voir le sac de près"}</button></div>
-         ${lab("bagColor")}${swatches("bagColor", D.LOOK.cloth, CLOTH_N)}
+         ${lab("bagColor")}${swatches("bagColor", D.BAG.colors, D.BAG.colorNames)}
          <p class="sl-slab">Patchs · ${look.patches.length} sur ${D.BAG.slots} emplacements</p>
          <div class="sl-patches" role="group" aria-label="Patchs">${D.BAG.patches.map(p => `<button class="sl-patch" data-patch="${p.id}" aria-pressed="${look.patches.includes(p.id)}"${p.won ? "" : ' aria-disabled="true"'}>
            <img src="${patchURL(p)}" alt="" width="64" height="64"><span>${esc(p.name)}</span>${p.won ? "" : `<span class="sl-lock">${lockSvg}${esc(p.cond)}</span>`}</button>`).join("")}</div>
@@ -456,8 +458,12 @@ async function run(root, ctx, h) {
            ? `<button class="sl-chip" data-item="${o.id}" aria-pressed="${look.items.includes(o.id)}">${esc(o.name)}</button>`
            : `<button class="sl-chip" data-item="${o.id}" aria-disabled="true">${lockSvg}${esc(o.name)} · ${esc(o.cond)}</button>`).join("")}</div>
          <p class="sl-note">Écran test : les déblocages sont simulés. Touche le sac pour le voir de près.</p>`
-      : `${lab("tee")}${swatches("tee", D.LOOK.cloth, CLOTH_N)}${lab("shorts")}${swatches("shorts", D.LOOK.cloth, CLOTH_N)}${lab("shoe")}${swatches("shoe", D.LOOK.cloth, CLOTH_N)}
-         ${hero ? `<p class="sl-note">Accessoires, patchs et sac arrivent après la validation de cet écran test.</p>` : `<p class="sl-slab">Accessoires</p><div class="sl-row">${[["band", "Bandeau"], ["belt", "Ceinture"], ["sleeves", "Genouillères"]].map(([k, n]) =>
+      : `${hero ? `${lab("teePrint")}<div class="sl-wrap" role="radiogroup" aria-label="${esc(AVL.teePrint)}">${D.TEES.map(p => p.won
+           ? `<button class="sl-chip" role="radio" data-k="teePrint" data-val="${p.id}" aria-checked="${look.teePrint === p.id}">${esc(p.name)}</button>`
+           : `<button class="sl-chip" data-tee="${p.id}" aria-disabled="true">${lockSvg}${esc(p.name)}</button>`).join("")}</div>` : ""}
+         ${lab("tee")}${swatches("tee", D.LOOK.cloth, CLOTH_N)}${lab("trim")}${swatches("trim", D.LOOK.cloth, CLOTH_N)}${lab("shorts")}${swatches("shorts", D.LOOK.cloth, CLOTH_N)}
+         ${lab("socks")}${swatches("socks", D.LOOK.cloth, CLOTH_N)}${lab("shoe")}${swatches("shoe", D.LOOK.cloth, CLOTH_N)}
+         ${hero ? `<p class="sl-note">Écran test : le tee du cycle se gagne en bouclant le cycle. D'autres pièces de merch suivront.</p>` : `<p class="sl-slab">Accessoires</p><div class="sl-row">${[["band", "Bandeau"], ["belt", "Ceinture"], ["sleeves", "Genouillères"]].map(([k, n]) =>
            `<button class="sl-chip" data-tog="${k}" aria-pressed="${!!look[k]}">${n}</button>`).join("")}</div>`}`;
   }
   let rebT = null, saveLookT = null; bag.push(() => { clearTimeout(rebT); clearTimeout(saveLookT); });
@@ -471,7 +477,7 @@ async function run(root, ctx, h) {
     look = D.normLook({ ...look, [k]: val });
     /* changement de gabarit : la coupe suit (chaque gabarit a ses coupes), le maillage se charge d'abord */
     if (k === "sex") { const st = heroStyles(look.sex); if (!st.includes(look.hairStyle)) look.hairStyle = st[0]; if (look.sex === "f") look.beard = "non"; }
-    if (sac) sac.set(look);
+    sac.set(look);
     if (k === "bagColor" || k === "patches" || k === "items") { clearTimeout(saveLookT); saveLookT = setTimeout(() => { salle = D.setAvatar(salle, look); ctx.saveSalle(salle); }, 500); return; }
     clearTimeout(rebT);
     if (!heroOK[look.sex]) { const want = look; wantHero(look.sex).then(() => { if (!h.dead && look === want) { rebuildAthlete(); renderAvatar(); } }); }
@@ -482,10 +488,11 @@ async function run(root, ctx, h) {
   if (AV) {
     const pane = root.querySelector('[data-p="avatar"]');
     on(pane, "click", e => {
-      const tab = e.target.closest("[data-avtab]"), b = e.target.closest("[data-val],[data-tog],[data-move],[data-zoom],[data-patch],[data-item]");
+      const tab = e.target.closest("[data-avtab]"), b = e.target.closest("[data-val],[data-tog],[data-move],[data-zoom],[data-patch],[data-item],[data-tee]");
       if (tab) { sfx.unlock(); sfx.click(); avState.tab = tab.dataset.avtab; avState.zoom = false; if (avState.tab === "sac") avIdle(); goalTo(viewStation()); renderAvatar(); return; }
       if (!b) return; sfx.unlock(); sfx.click();
       if (b.hasAttribute("data-zoom")) { avState.zoom = !avState.zoom; goalTo(viewStation()); }
+      else if (b.dataset.tee) toast("Verrouillé. Pour l'obtenir : " + D.TEES.find(x => x.id === b.dataset.tee).cond + ".");
       else if (b.dataset.patch || b.dataset.item) {
         const isP = !!b.dataset.patch, id = b.dataset.patch || b.dataset.item, d = (isP ? D.BAG.patches : D.BAG.items).find(x => x.id === id), k = isP ? "patches" : "items", cur = look[k];
         if (!d.won) toast("Verrouillé. Pour l'obtenir : " + d.cond.charAt(0).toLowerCase() + d.cond.slice(1) + ".");

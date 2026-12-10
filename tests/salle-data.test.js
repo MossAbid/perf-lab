@@ -113,6 +113,10 @@ t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le b
   assert.equal(l.sex, "m"); assert.equal(l.render, "cel", "personnage stylisé : homme en cel-shading par défaut");
   const g = S.normLook({ sex: "F", render: "peint", hairStyle: "chignons" }); assert.equal(g.sex, "f"); assert.equal(g.render, "cel", "rendu peint retiré : un profil enregistré en peint retombe sur cel"); assert.equal(g.hairStyle, "chignons");
   assert.equal(S.normLook({ render: "mixte" }).render, "mixte", "rendu mixte"); assert.equal(S.normLook({ sex: "x", render: "3d" }).sex, "m"); assert.equal(S.normLook({ render: "3d" }).render, "cel");
+  /* tenue : motif gagné seulement, liserés qui suivent les chaussures tant qu'ils ne sont pas choisis */
+  assert.equal(S.normLook({ teePrint: "cycle1" }).teePrint, "mosslab", "motif verrouillé refusé"); assert.equal(S.normLook({ teePrint: "NOREP" }).teePrint, "norep");
+  assert.equal(S.normLook({ shoe: "#2f5d8c" }).trim, "#2f5d8c"); assert.equal(S.normLook({ shoe: "#2f5d8c", trim: "#c9962e" }).trim, "#c9962e"); assert.equal(S.normLook({ socks: "#16181b" }).socks, "#16181b");
+  assert.equal(S.normLook({ bagColor: "#2f5d8c" }).bagColor, S.DEFAULT_LOOK.bagColor, "couleur hors nuancier du sac refusée");
   /* sac : patchs et objets gagnés seulement, 3 emplacements, sans doublon ; valeur inconnue ignorée */
   const k = S.normLook({ bagColor: "#B8382C", patches: ["chalk", "pr", "chalk", "inconnu", "jour1", "base", "norep"], items: ["ceinture", "gourde", "gourde", 3] });
   assert.equal(k.bagColor, "#b8382c"); assert.deepStrictEqual(k.patches, ["chalk", "jour1", "base"]); assert.deepStrictEqual(k.items, ["gourde"]);

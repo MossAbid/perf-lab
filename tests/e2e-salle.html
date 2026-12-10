@@ -134,10 +134,15 @@
     ok("visage : teint et barbe choisis", d.look.skin === "#7e4e33" && d.look.beard === "pleine" && q('[data-k="skin"][data-val="#7e4e33"]').getAttribute("aria-checked") === "true");
     q('[data-avtab="tenue"]').click(); await frames(1);
     q('[data-k="tee"][data-val="#2f5d8c"]').click(); await tick(150);
-    ok("tenue : tee bleu", d.look.tee === "#2f5d8c" && d.athlete.MAT.top.color.getHexString() === "2f5d8c");
+    ok("tenue : motif Moss Lab par défaut, imprimé sur le haut", d.look.teePrint === "mosslab" && !!d.athlete.MAT.top.map && document.querySelectorAll('[data-k="teePrint"]').length === 5 && !!q('[data-tee="cycle1"][aria-disabled="true"]'));
+    q('[data-tee="cycle1"]').click(); q('[data-k="teePrint"][data-val="uni"]').click(); await tick(150);
+    ok("tenue : tee bleu uni, le tee du cycle reste verrouillé", d.look.tee === "#2f5d8c" && d.look.teePrint === "uni" && !d.athlete.MAT.top.map && d.athlete.MAT.top.color.getHexString() === "2f5d8c");
+    q('[data-k="teePrint"][data-val="norep"]').click(); q('[data-k="socks"][data-val="#16181b"]').click(); q('[data-k="trim"][data-val="#c9962e"]').click(); await tick(200);
+    ok("tenue : motif, chaussettes et liserés", d.look.teePrint === "norep" && !!d.athlete.MAT.top.map && d.athlete.MAT.socks.color.getHexString() === "16181b" && d.athlete.MAT.trim.color.getHexString() === "c9962e" && d.look.shoe === "#b8382c");
     ok("taille fixe : la cinématique ne change pas (mains sur la barre)", typeof d.athlete.update === "function");
     /* onglet Sac (écran test) : couleur, patchs sur le velcro, objets sortis, verrouillés lisibles, zoom */
     q('[data-avtab="sac"]').click(); await frames(2);
+    ok("sac : hors du plateau d'haltérophilie (à droite, avant le tapis)", d.sac.group.position.x - .2 > 1.32 && d.sac.group.position.x + .2 < 1.91);
     ok("sac : posé dans la scène, 3 patchs et 3 objets par défaut", !!d.sac && d.sac.group.parent && d.sac.slots.filter(m => m.visible).length === 3 && Object.values(d.sac.items).filter(g => g.visible).length === 3);
     ok("sac : 6 patchs dont 2 verrouillés avec leur condition, 6 objets dont 2 verrouillés", document.querySelectorAll(".sl-patch").length === 6 && document.querySelectorAll('.sl-patch[aria-disabled="true"] .sl-lock').length === 2 && document.querySelectorAll("[data-item]").length === 6 && document.querySelectorAll('[data-item][aria-disabled="true"]').length === 2);
     q('[data-k="bagColor"][data-val="#b8382c"]').click(); await frames(2);
@@ -155,7 +160,7 @@
     q("[data-zoom]").click(); q('[data-avtab="tenue"]').click(); await frames(1);
     await tick(700);
     const saved = S.lookOf(St.get(pid()));
-    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
+    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2f5d8c" && saved.teePrint === "norep" && saved.socks === "#16181b" && saved.trim === "#c9962e" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
     await goto("/"); await tick(200);
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */

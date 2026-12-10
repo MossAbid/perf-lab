@@ -5,7 +5,7 @@
    ========================================================================== */
 import * as T from "./vendor/three.module.min.js";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { canvas, colorTex, liveTex, softDisc } from "./textures.js";
+import { canvas, colorTex, liveTex, softDisc, rng as rngLite } from "./textures.js";
 
 const FONT = '"Zen Kaku Gothic New",system-ui,sans-serif';
 export const STATIONS = {
@@ -215,7 +215,8 @@ export function createRoom(maps, plates, opts) {
   /* ----- tableau blanc, horloge ----- */
   b.place(-1.9, 0, R.z0 + .03);
   b.add(M.steel, box(1.96, 1.2, .025), 0, 1.6, 0).add(M.steel, box(1.7, .03, .08), 0, 1.0, .04).add(M.red, cyl(.009, .12, 8), -.3, 1.03, .05, 0, 0, Math.PI / 2).add(M.blue, cyl(.009, .12, 8), -.1, 1.03, .05, 0, 0, Math.PI / 2).add(M.vinyl, box(.12, .03, .05), .25, 1.035, .05);
-  b.place(1.6, 0, R.z0 + .05).add(M.coat, rbox(.72, .22, .08, .012), 0, 2.75, 0);
+  b.place(-1.9, 0, R.z0 + .05).add(M.coat, rbox(1.36, .4, .08, .012), 0, 2.52, 0);   // boîtier du timer, au-dessus du tableau
+  b.place(-.3, 0, R.z0 + .02).add(M.coat, box(.98, 1.14, .025), 0, 1.62, 0);   // cadre du tableau des max
 
   const staticMeshes = b.build(group, true).concat(nb.build(group, false));
 
@@ -247,7 +248,7 @@ export function createRoom(maps, plates, opts) {
     patchG.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); patchG.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); patchG.setIndex([0, 1, 2, 0, 2, 3]); }
   const patch = new T.Mesh(patchG, new T.MeshBasicMaterial({ map: patchT, color: 0xffe2b0, transparent: true, opacity: .16, blending: T.AdditiveBlending, depthWrite: false })); patch.visible = false; group.add(patch); extra.push(patch);
   /* lettrage peint sur le mur du fond */
-  const signT = liveTex(1024, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = "rgba(40,46,52,.82)"; g.font = "700 190px " + FONT; g.textBaseline = "middle"; g.fillText("Perf Lab", 10, h / 2 + 6); });
+  const signT = liveTex(1024, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = "rgba(40,46,52,.82)"; g.font = "700 190px " + FONT; g.textBaseline = "middle"; g.fillText("Moss Lab", 10, h / 2 + 6); });
   const sign = new T.Mesh(new T.PlaneGeometry(3.4, .85), new T.MeshStandardMaterial({ map: signT, transparent: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2 })); sign.position.set(2.2, 2.2, R.z0 + .004); group.add(sign); extra.push(sign);
   /* ombres de contact sous l'équipement */
   const blobT = softDisc(128, .1, 1), blobM = new T.MeshBasicMaterial({ map: blobT, color: 0x000000, transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -272,9 +273,24 @@ export function createRoom(maps, plates, opts) {
     g.fillStyle = "#5a6470"; g.font = "500 28px " + FONT; g.fillText(wb.foot, 46, h - 30, w - 92);
   });
   const board = new T.Mesh(new T.PlaneGeometry(1.86, 1.1), new T.MeshStandardMaterial({ map: boardT, roughness: .32, metalness: 0 })); board.position.set(-1.9, 1.6, R.z0 + .046); board.receiveShadow = true; group.add(board); extra.push(board);
-  let clockTxt = "";
-  const clockT = liveTex(256, 80, (g, w, h) => { g.fillStyle = "#070707"; g.fillRect(0, 0, w, h); g.fillStyle = "#ff3b2f"; g.font = "700 60px ui-monospace,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(clockTxt, w / 2, h / 2 + 3); });
-  const clock = new T.Mesh(new T.PlaneGeometry(.64, .17), new T.MeshBasicMaterial({ map: clockT, toneMapped: false })); clock.position.set(1.6, 2.75, R.z0 + .092); group.add(clock); extra.push(clock);
+  /* timer de box : six chiffres à sept segments. Heure en rouge ; pendant un repos, décompte en vert */
+  let clockTxt = "", clockRest = false;
+  const SEG = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
+  const digit = (g, x, y, w, h, ch, on, off) => { const t = w * .17, s = ch === " " ? "" : SEG[+ch], v = h / 2 - 1.5 * t;
+    [["a", x + t, y, w - 2 * t, t], ["b", x + w - t, y + t, t, v], ["c", x + w - t, y + h / 2 + t / 2, t, v], ["d", x + t, y + h - t, w - 2 * t, t], ["e", x, y + h / 2 + t / 2, t, v], ["f", x, y + t, t, v], ["g", x + t, y + h / 2 - t / 2, w - 2 * t, t]]
+      .forEach(([k, a, b2, c, d]) => { g.fillStyle = s.includes(k) ? on : off; g.beginPath(); g.roundRect(a, b2, c, d, t * .45); g.fill(); }); };
+  const clockT = liveTex(768, 200, (g, w, h) => { g.fillStyle = "#060606"; g.fillRect(0, 0, w, h); const on = clockRest ? "#3dff7a" : "#ff3b2f", off = clockRest ? "#0c2414" : "#2a0d0a", dw = 84, dh = 140, y = 30; let x = 40;
+    for (let i = 0; i < 6; i++) { digit(g, x, y, dw, dh, clockTxt[i] || " ", on, off); x += dw + 22; if (i === 1 || i === 3) { g.fillStyle = clockTxt[i] === " " ? off : on; g.beginPath(); g.arc(x + 8, y + dh * .32, 9, 0, 7); g.arc(x + 8, y + dh * .68, 9, 0, 7); g.fill(); x += 38; } } });
+  const clock = new T.Mesh(new T.PlaneGeometry(1.26, .328), new T.MeshBasicMaterial({ map: clockT, toneMapped: false })); clock.position.set(-1.9, 2.52, R.z0 + .092); group.add(clock); extra.push(clock);
+  /* tableau des max (ardoise) : les vrais max de l'athlète, mis à jour après chaque semaine de test */
+  let recs = [];
+  const recT = liveTex(512, 600, (g, w, h) => { g.fillStyle = "#1b1d20"; g.fillRect(0, 0, w, h); const r = rngLite(5); g.fillStyle = "rgba(255,255,255,.035)"; for (let i = 0; i < 260; i++) g.fillRect(r() * w, r() * h, 30 + r() * 80, 2);
+    g.fillStyle = "#f2f0ea"; g.textBaseline = "alphabetic"; g.textAlign = "left"; g.font = "700 58px " + FONT; g.fillText("Tes max", 34, 84); g.fillStyle = "#c9962e"; g.fillRect(34, 104, 96, 6);
+    if (!recs.length) { g.fillStyle = "#9aa0a6"; g.font = "500 30px " + FONT; ["Tes max s'affichent ici", "après ta semaine de test."].forEach((l, i) => g.fillText(l, 34, 190 + i * 44)); return; }
+    const lh = Math.min(68, 440 / recs.length);
+    recs.forEach((e, i) => { const y = 176 + i * lh; g.fillStyle = "#f2f0ea"; g.textAlign = "left"; g.font = "500 " + Math.round(lh * .46) + "px " + FONT; g.fillText(e.name, 34, y, w - 210);
+      g.textAlign = "right"; g.font = "700 " + Math.round(lh * .56) + "px " + FONT; g.fillStyle = "#ffd27a"; g.fillText(String(e.kg).replace(".", ",") + " kg", w - 34, y); }); });
+  const recBoard = new T.Mesh(new T.PlaneGeometry(.9, 1.055), new T.MeshStandardMaterial({ map: recT, roughness: .85 })); recBoard.position.set(-.3, 1.62, R.z0 + .036); recBoard.receiveShadow = true; group.add(recBoard); extra.push(recBoard);
 
   /* ----- lumières ----- */
   const hemi = new T.HemisphereLight(0xdde6ff, 0x3a3632, 1.0); group.add(hemi);
@@ -290,8 +306,10 @@ export function createRoom(maps, plates, opts) {
   return {
     group, M, lights: { hemi, key, rim, sun, bowlLight }, beam, glass, staticMeshes,
     setBoard(data) { wb = Object.assign({ title: "", sub: "", lines: [], foot: "" }, data); boardT.redraw(); },
-    redrawText() { boardT.redraw(); signT.redraw(); },
-    tick(now) { const t = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0"); if (t !== clockTxt) { clockTxt = t; clockT.redraw(); } },
+    redrawText() { boardT.redraw(); signT.redraw(); recT.redraw(); },
+    setRecords(list) { recs = (list || []).slice(0, 7); recT.redraw(); },
+    tick(now, rest) { const p = n => String(n).padStart(2, "0"), r = Math.ceil(rest || 0), t = r > 0 ? "  " + p(Math.min(99, Math.floor(r / 60))) + p(r % 60) : p(now.getHours()) + p(now.getMinutes()) + p(now.getSeconds());
+      if (t !== clockTxt) { clockTxt = t; clockRest = r > 0; clockT.redraw(); } },
     /* q : "high" | "mid" | "low" */
     setQuality(q) {
       const sunOn = q !== "low"; sun.visible = sunOn; sun.castShadow = sunOn; patch.visible = !sunOn;

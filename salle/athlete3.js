@@ -18,7 +18,40 @@ const HELPERS = [   // [nom, os dont il prend l'origine, os a, os b, part de b]
   ["tw1", "farm", "farm", "wtw", .34], ["tw2", "farm", "farm", "wtw", .67],
   ["hipH", "thigh", "pelvis", "thigh", .5], ["kneeH", "shin", "thigh", "shin", .5]
 ];
-const DEF = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "", beard: "non", tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c" };
+const DEF = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "", beard: "non", tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", teePrint: "uni", socks: "#e9e6df", trim: "" };
+const FONT = '"Zen Kaku Gothic New",system-ui,sans-serif';
+
+/* ---------- imprimés du haut ----------
+   Le haut est taillé dans le corps et n'a pas de dépliage à lui : on le projette à plat, devant sur la moitié gauche de la
+   texture, dos sur la moitié droite (en miroir, pour que le texte se lise de dos). 1 m = PX pixels, le bas de la texture est à y = Y0. */
+const PX = 1024 / 1.2, Y0 = .86, YT = Y0 + 512 / PX;
+function printGeo(g) {
+  const s = g.toNonIndexed(), p = s.attributes.position, n = s.attributes.normal, uv = s.attributes.uv, u = [0, 0, 0];
+  for (let i = 0; i < p.count; i += 3) {
+    for (let k = 0; k < 3; k++) { const x = p.getX(i + k); u[k] = n.getZ(i + k) >= 0 ? Math.min(.49, Math.max(.01, .25 + x / 1.2)) : Math.min(.99, Math.max(.51, .75 - x / 1.2)); }
+    if (Math.max(u[0], u[1], u[2]) - Math.min(u[0], u[1], u[2]) > .5) for (let k = 0; k < 3; k++) if (u[k] > .5) u[k] -= 1;   // couture du côté : pas de texture étirée
+    for (let k = 0; k < 3; k++) uv.setXY(i + k, u[k], (p.getY(i + k) - Y0) * PX / 512);
+  }
+  return s;
+}
+function teeTexture(print, tee, accent) {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d"), col = new T.Color(tee);
+  const ink = col.getHSL({}).l > .55 ? "#16181b" : "#f2f0ea", F = 256, B = 768, Y = y => (YT - y) * PX;   // F, B : milieu de la poitrine, milieu du dos
+  g.fillStyle = tee; g.fillRect(0, 0, 1024, 512); g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle";
+  const txt = (s, x, y, px, sp) => { g.font = `700 ${px}px ${FONT}`; try { g.letterSpacing = (sp || 0) + "px"; } catch (e) { } g.fillText(s, x + (sp || 0) / 2, Y(y)); };
+  if (print === "mosslab") {
+    txt("MOSS LAB", F + .085 * PX, 1.365, 17, 2); g.fillStyle = accent; g.fillRect(F + .045 * PX, Y(1.348), .08 * PX, 3);
+    g.fillStyle = ink; txt("MOSS", B, 1.37, 74, 6); txt("LAB", B, 1.292, 74, 22); g.fillStyle = accent; g.fillRect(B - 92, Y(1.248), 184, 5);
+    g.fillStyle = ink; txt("EST. 2026", B, 1.222, 15, 5);
+  } else if (print === "perflab") {
+    txt("PERF LAB", F, 1.335, 44, 7); g.fillStyle = accent; g.fillRect(F - 80, Y(1.3), 160, 4); g.fillStyle = ink; txt("PERF LAB", B, 1.4, 16, 4);
+  } else if (print === "bande") {
+    g.fillStyle = accent; g.fillRect(0, Y(1.345), 1024, .05 * PX); g.fillStyle = ink; g.fillRect(0, Y(1.288), 1024, 4); txt("MOSS LAB", F + .085 * PX, 1.395, 13, 2);
+  } else if (print === "norep") {
+    g.strokeStyle = ink; g.lineWidth = 4; g.strokeRect(F - 84, Y(1.37), 168, .075 * PX); txt("NO REP", F, 1.334, 40, 3); g.fillStyle = accent; txt("MOSS LAB", B, 1.4, 16, 4);
+  }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
+}
 const STYLES = { m: ["court", "ras"], f: ["chignons", "long", "ras"] };
 const url = n => new URL("./hero/" + n, import.meta.url).href;
 
@@ -48,7 +81,7 @@ export function loadHero(sex) {
       g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("normal", new T.BufferAttribute(nrm, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2));
       g.setAttribute("skinIndex", new T.Uint16BufferAttribute(new Uint8Array(buf, p.ji, n * 4), 4)); g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
       g.setIndex(new T.BufferAttribute(new Uint16Array(buf, p.idx, p.tris * 3), 1));
-      return { name: p.name, mat: p.mat, opt: p.opt || "", role: p.role || "", geo: g };
+      return { name: p.name, mat: p.mat, opt: p.opt || "", role: p.role || "", geo: g, geoP: p.name === "top" ? printGeo(g) : null };
     });
     return CACHE[sex] = { bones: meta.bones, parts, tex: Object.assign({ skin }, sh) };
   }).catch(e => { pending[sex] = null; throw e; });
@@ -94,11 +127,12 @@ export function createAthlete(look) {
     m.onBeforeCompile = bandLight; m.customProgramCacheKey = () => "mixte";
     return m;
   };
-  const hairC = new T.Color(L0.hair).multiplyScalar(1.9).addScalar(.02), accent = new T.Color(L0.shoe);
+  const hairC = new T.Color(L0.hair).multiplyScalar(1.9).addScalar(.02), accent = new T.Color(L0.shoe), trimC = new T.Color(L0.trim || L0.shoe);
+  const print = L0.teePrint && L0.teePrint !== "uni" ? L0.teePrint : "", teeT = print ? teeTexture(print, L0.tee, "#" + trimC.getHexString()) : null;
   const MAT = {
     skin: mk({ map: X.skin, color: ratio(L0.skin, DEF.skin), rough: .62 }),
-    top: mk({ color: L0.tee, side: T.DoubleSide }), shorts: mk({ color: L0.shorts, side: T.DoubleSide }), trim: mk({ color: accent, side: T.DoubleSide }),
-    socks: mk({ color: 0xE9E6DF, side: T.DoubleSide }), shoes: mk({ color: accent.clone().lerp(new T.Color(0xffffff), .06), rough: .6 }), sole: mk({ color: 0xEDEAE2, rough: .7 }),
+    top: teeT ? mk({ map: teeT, color: 0xffffff, side: T.DoubleSide }) : mk({ color: L0.tee, side: T.DoubleSide }), shorts: mk({ color: L0.shorts, side: T.DoubleSide }), trim: mk({ color: trimC, side: T.DoubleSide }),
+    socks: mk({ color: L0.socks, side: T.DoubleSide }), shoes: mk({ color: accent.clone().lerp(new T.Color(0xffffff), .06), rough: .6 }), sole: mk({ color: 0xEDEAE2, rough: .7 }),
     eyes: mk({ map: X.eye, color: 0xffffff, rough: .25 }),
     hair1: mk({ map: X.hair1, color: hairC, side: T.DoubleSide, rough: .7 }), hair2: mk({ map: X.hair2, color: hairC, side: T.DoubleSide, rough: .7 })
   };
@@ -113,7 +147,8 @@ export function createAthlete(look) {
   const on = { ["hair:" + style]: true, beard: L0.beard && L0.beard !== "non" };
   HB.parts.forEach(p => {
     if (p.opt && !on[p.opt]) return;
-    const add = (mat, line) => { const me = new T.SkinnedMesh(p.geo, mat); me.name = p.name + (line ? ":liseré" : ""); me.bind(skeleton, new T.Matrix4());
+    const geo = teeT && p.geoP ? p.geoP : p.geo;
+    const add = (mat, line) => { const me = new T.SkinnedMesh(geo, mat); me.name = p.name + (line ? ":liseré" : ""); me.bind(skeleton, new T.Matrix4());
       me.castShadow = !line && p.role !== "brows"; me.receiveShadow = !line && !cel; me.frustumCulled = false; group.add(me); };
     add(MAT[p.mat]);
     if (p.mat !== "eyes" && p.role !== "brows") add(lineMat, true);
@@ -150,7 +185,7 @@ export function createAthlete(look) {
       lineMat.color.copy(ink).lerp(lineBase, 1 - flat);
     },
     setInk(hex) { ink.set(hex); },
-    dispose() { for (const k in MAT) MAT[k].dispose(); lineMat.dispose(); skeleton.dispose(); }   // géométries et textures : en cache, partagées
+    dispose() { for (const k in MAT) MAT[k].dispose(); lineMat.dispose(); skeleton.dispose(); if (teeT) teeT.dispose(); }   // géométries et textures : en cache, partagées
   };
   return api;
 }

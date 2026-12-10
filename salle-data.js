@@ -176,6 +176,7 @@
      « won » est simulé pour l'écran test ; le moteur de trophées le calculera depuis l'historique réel. */
   const BAG = {
     slots: 3,
+    colors: ["#9a7b4f", "#16181b", "#4d5340", "#6f7378", "#2f3e56", "#b8382c"], colorNames: ["Coyote", "Noir", "Kaki", "Gris", "Marine", "Rouge"],
     patches: [
       { id: "jour1", name: "Jour 1", shape: "rond", c1: "#16181b", c2: "#f2f0ea", text: "JOUR 1", sub: "PERF LAB", won: true },
       { id: "base", name: "Phase Base", shape: "ecusson", c1: "#2f5d8c", c2: "#f2f0ea", text: "BASE", sub: "CYCLE 1", won: true },
@@ -193,15 +194,23 @@
       { id: "halteros", name: "Chaussures d'haltéro", won: false, cond: "50 séances" }
     ]
   };
+  /* motifs du tee (merch Moss Lab et Perf Lab) : « won » simulé comme pour le sac */
+  const TEES = [
+    { id: "uni", name: "Uni", won: true }, { id: "mosslab", name: "Moss Lab", won: true }, { id: "perflab", name: "Perf Lab", won: true },
+    { id: "bande", name: "Bande poitrine", won: true }, { id: "norep", name: "No rep", won: true },
+    { id: "cycle1", name: "Tee du cycle 1", won: false, cond: "boucle le cycle 1" }
+  ];
   const bagList = (v, cat, max) => { const out = []; if (Array.isArray(v)) v.forEach(x => { const d = cat.find(c => c.id === x); if (d && d.won && !out.includes(x) && out.length < max) out.push(x); }); return out; };
   const DEFAULT_LOOK = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
     tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false,
-    bagColor: "#2b3138", patches: ["jour1", "base", "norep"], items: ["maniques", "magnesie", "gourde"] };
+    teePrint: "mosslab", socks: "#f2f0ea", trim: "#b8382c", bagColor: "#9a7b4f", patches: ["jour1", "base", "norep"], items: ["maniques", "magnesie", "gourde"] };
   function normLook(l) {
     const o = { ...DEFAULT_LOOK, patches: DEFAULT_LOOK.patches.slice(), items: DEFAULT_LOOK.items.slice() }; if (!l || typeof l !== "object") return o;
     const pick = (k, list) => { if (list.includes(String(l[k]).toLowerCase())) o[k] = String(l[k]).toLowerCase(); };
     pick("skin", LOOK.skin); pick("hair", LOOK.hair); pick("hairStyle", LOOK.hairStyle); pick("beard", LOOK.beard); pick("sex", LOOK.sex); pick("render", LOOK.render);
-    ["tee", "shorts", "shoe", "bagColor"].forEach(k => pick(k, LOOK.cloth));
+    ["tee", "shorts", "shoe", "socks"].forEach(k => pick(k, LOOK.cloth));
+    o.trim = o.shoe; pick("trim", LOOK.cloth);   // sans liseré choisi, il suit les chaussures (looks d'avant le 10/12)
+    pick("bagColor", BAG.colors); pick("teePrint", TEES.filter(t => t.won).map(t => t.id));
     if (Array.isArray(l.patches)) o.patches = bagList(l.patches, BAG.patches, BAG.slots);
     if (Array.isArray(l.items)) o.items = bagList(l.items, BAG.items, BAG.items.length);
     ["build", "muscle", "waist"].forEach(k => { const n = +l[k]; if (isFinite(n)) o[k] = Math.max(0, Math.min(1, Math.round(n * 100) / 100)); });
@@ -273,7 +282,7 @@
   }
 
   const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
-    LOOK, BAG, DEFAULT_LOOK, normLook, lookOf, setAvatar,
+    LOOK, BAG, TEES, DEFAULT_LOOK, normLook, lookOf, setAvatar,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLSalle = API;
