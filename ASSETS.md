@@ -20,6 +20,8 @@ Inventaire des ressources de la Salle (`#/salle`) et de leurs licences. Tout nou
 | Cartes PBR (bois, caoutchouc, béton, acier, peinture, parpaings) | `salle/textures.js` | générées en canvas à l'exécution, aucun fichier image | œuvre originale du dépôt |
 | Sons (disques, craie, clic, ambiance) | `salle/audio.js` | synthétisés en Web Audio, aucun fichier son | œuvre originale du dépôt |
 | Police de l'interface et des textures (disques, tableau) | `fonts/` | Zen Kaku Gothic New, déjà utilisée par l'app | SIL Open Font License 1.1 |
+| Police gothique des imprimés du vestiaire | `fonts/grenze-gotisch-700-latin.woff2` | Grenze Gotisch 700 (Renata Polastri, Omnibus-Type), sous-ensemble latin de Google Fonts | SIL Open Font License 1.1 |
+| Imprimés et vignettes du vestiaire (gravure du bol, gothique, camouflage, rayures, numéro) | `salle/prints.js`, `salle/flat.js` | dessinés en canvas à l'exécution | œuvre originale du dépôt |
 
 Les assets MakeHuman viennent de la version officielle 1.2.0 (`makehuman-community-1.2.0-macos.zip`, décembre 2020) et du dépôt GitHub : chaque fichier source porte la mention « This asset was explicitly released as CC0 in september 2020 ». Les copies de l'ancien miroir `assets/1.2/base` portent encore un en-tête AGPLv3 de 2016 : ne pas s'en servir. Barbe, crâne rasé, ceinture et genouillères sont des coques tirées de ce même maillage par le convertisseur ; le bandeau est construit en code. Aucun fichier son externe.
 

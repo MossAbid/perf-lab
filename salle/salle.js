@@ -20,6 +20,7 @@ import { createRoom, STATIONS, BEAM } from "./room.js";
 import { createAthlete as createProcAthlete } from "./athlete.js";
 import { createAthlete as createHeroAthlete, loadHero, heroStyles } from "./athlete3.js";
 import { createSac, patchURL, fontsReady } from "./sac.js";
+import { flatURL, flatsReady } from "./flat.js";
 import { MOTIONS, MOTION_INFO, solve, lerp, smooth, seg, BODY } from "./kin.js";
 import { createAudio } from "./audio.js";
 
@@ -215,7 +216,7 @@ async function run(root, ctx, h) {
   const viewStation = () => state.board ? "board" : state.pane === "bol" ? "bowl" : stationOf();
   function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]);
     if (AV && name === stationOf()) { goal.az = .35; goal.pol = 1.45; goal.r = 4.3; goal.target.y = .86;   // éditeur : l'athlète en pied, de trois quarts face
-      if (avState.tab === "tenue" && !sheet.classList.contains("min")) { const c = CAT_CAM[avState.cat]; if (c) { goal.target.y = c[0]; goal.r = c[1]; goal.az = c[2]; goal.pol = c[3]; } }   // vestiaire : la caméra va sur la pièce essayée
+      if (avState.tab === "tenue" && !sheet.classList.contains("min")) { const c = CAT_CAM[avState.cat]; if (c) { goal.target.y = c[0]; goal.r = c[1]; goal.az = c[2]; goal.pol = c[3]; } if (avState.back && avState.cat === "haut") goal.az += Math.PI - .5; }   // vestiaire : la caméra va sur la pièce essayée
       if (sac && avState.tab === "sac") {   // onglet Sac : l'athlète et son sac, ou le sac de près
         if (avState.zoom) { goal.az = -.9; goal.pol = 1.25; goal.r = 1.35; goal.target.set(SAC_POS[0], SAC_POS[1] + .36, SAC_POS[2] - .08); }
         else { goal.az = .2; goal.r = 5.9; goal.target.set(.8, 1.0, .3); } } }
@@ -425,10 +426,10 @@ async function run(root, ctx, h) {
 
   /* ---------- éditeur « Ton athlète » ---------- */
   const SKIN_N = ["Très clair", "Clair", "Mat", "Hâlé", "Brun", "Foncé"], HAIR_N = ["Noir", "Châtain foncé", "Châtain", "Blond", "Gris"];
-  const CLOTH_N = ["Anthracite", "Noir", "Blanc cassé", "Rouge", "Bleu", "Vert", "Or", "Violet", "Sable", "Kaki", "Terracotta", "Marine", "Gris"], SOLE_N = ["Blanche", "Noire", "Gomme"];
+  const CLOTH_N = D.LOOK.clothNames, SOLE_N = ["Blanche", "Noire", "Gomme"];
   const STYLE_N = { court: "Court", degrade: "Dégradé", ras: "Rasé", chignon: "Queue-de-cheval", chignons: "Chignons", long: "Mi-longs" }, BEARD_N = { non: "Sans", courte: "Courte", pleine: "Pleine" };
   const SEX_N = { m: "Homme", f: "Femme" }, RENDER_N = { cel: "Cel-shading", mixte: "Mixte" };
-  const avState = { tab: "corps", zoom: false, cat: "haut" };
+  const avState = { tab: "corps", zoom: false, cat: "haut", back: false };
   const avIdle = () => { if (ex.motion !== "idle") { ex.motion = "idle"; athlete.crossfade(.5); exT = 0; updateLoads(true); } };   // le sac est à côté du plateau : l'athlète y revient
   const lockSvg = svg("lock");
   const swatches = (k, list, names) => `<div class="sl-sw-row" role="radiogroup" aria-label="${esc(AVL[k])}">${list.map((c, i) =>
@@ -438,7 +439,7 @@ async function run(root, ctx, h) {
   const slider = (k, lo, hi) => `<label class="sl-slider"><span class="sl-slab">${esc(AVL[k])}</span>
     <input type="range" min="0" max="100" step="1" data-k="${k}" value="${Math.round(look[k] * 100)}" aria-valuetext="${esc(lo)} à ${esc(hi)} : ${Math.round(look[k] * 100)} %">
     <span class="sl-sends"><span>${esc(lo)}</span><span>${esc(hi)}</span></span></label>`;
-  const AVL = { build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Couleur du haut", shorts: "Couleur du bas", shoe: "Tige", sole: "Semelle", gear: "Équipement", capColor: "Casquette", sex: "Personnage", render: "Rendu", bagColor: "Couleur du sac", teePrint: "Motif du haut", socks: "Couleur des chaussettes", trim: "Liserés et détails" };
+  const AVL = { ink: "Imprimé", build: "Carrure", muscle: "Musculature", waist: "Tour de taille", skin: "Teint", hairStyle: "Coupe", hair: "Couleur des cheveux", beard: "Barbe", tee: "Couleur du haut", shorts: "Couleur du bas", shoe: "Tige", sole: "Semelle", gear: "Équipement", capColor: "Casquette", sex: "Personnage", render: "Rendu", bagColor: "Couleur du sac", teePrint: "Motif du haut", socks: "Couleur des chaussettes", trim: "Liserés et détails" };
   const AV_MOVES = [["idle", "Au repos"], ["bsq", "Squat"], ["press", "Développé"], ["pullup", "Traction"]];
   function renderAvatar() {
     root.querySelectorAll("[data-avtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.avtab === avState.tab));
@@ -465,47 +466,35 @@ async function run(root, ctx, h) {
       : vestiaire();
   }
   /* ---------- vestiaire : rayons, pièces en vitrine, coloris de la pièce portée ---------- */
-  const GLYPH = {
-    tee: '<path d="M22 10 10 16 4 29l9 4 3-6v29h32V27l3 6 9-4-6-13-12-6q-10 8-20 0Z"/><path class="t" d="M22 10q10 8 20 0"/>',
-    long: '<path d="M22 10 10 16 3 52l8 2 5-24v26h32V30l5 24 8-2-7-36-12-6q-10 8-20 0Z"/><path class="t" d="M22 10q10 8 20 0M3 52l8 2M61 52l-8 2"/>',
-    tank: '<path d="M21 8h5q6 14 12 0h5q0 14 7 18v30H14V26q7-4 7-18Z"/><path class="t" d="M26 8q6 14 12 0"/>',
-    crop: '<path d="M21 12h5q6 12 12 0h5q0 12 6 16v14H15V28q6-4 6-16Z"/><path class="t" d="M15 39h34"/>',
-    none: '<path class="s" d="M20 9q12 7 24 0l9 9-5 16-2 22H18l-2-22-5-16Z"/><path class="l" d="M32 20v30M24 26q8 4 16 0M26 36h12M26 43h12"/>',
-    short: '<path d="M14 12h36l4 34H35l-3-18-3 18H10Z"/><path class="t" d="M14 15h36"/>',
-    court: '<path d="M14 16h36l3 22H36l-4-9-4 9H11Z"/><path class="t" d="M14 19h36"/>',
-    cuissard: '<path d="M16 9h32l1 43H35l-3-26-3 26H15Z"/><path class="t" d="M16 12h32"/>',
-    legging: '<path d="M18 5h28l-2 54h-9l-3-39-3 39h-9Z"/><path class="t" d="M18 8h28"/>',
-    sockN: '<path class="d" d="M24 36h16v8l12 8q4 6-4 6H30q-6 0-6-8Z"/>',
-    sockL: '<path d="M24 36h16v8l12 8q4 6-4 6H30q-6 0-6-8Z"/>',
-    sockC: '<path d="M24 20h16v24l12 8q4 6-4 6H30q-6 0-6-8Z"/><path class="t" d="M24 25h16M24 30h16"/>',
-    sockH: '<path d="M24 5h16v39l12 8q4 6-4 6H30q-6 0-6-8Z"/><path class="t" d="M24 10h16M24 15h16"/>',
-    train: '<path d="M6 50q0-18 10-20l10 1 14 10 15 4q5 2 5 7Z"/><path class="s2" d="M6 50h54v4q0 2-2 2H8q-2 0-2-2Z"/><path class="l" d="m27 33-4 5M32 36l-4 5M37 39l-3 5"/>',
-    lift: '<path d="M6 46q0-16 10-18l10 1 14 12 15 5q5 2 5 6Z"/><path class="s2" d="M6 44 34 50h26v4q0 2-2 2H8q-2 0-2-2Z"/><path class="t" d="m29 31 8 7-5 9-9-4Z"/>',
-    run: '<path d="M5 47q1-16 11-18l10 1 14 10 14 4q6 2 7 5Z"/><path class="s2" d="M4 46h57q2 4-1 8-3 3-8 3H9q-5 0-5-6Z"/><path class="l" d="m27 32-4 5M32 35l-4 5M37 38l-3 5"/>',
-    cap: '<path d="M10 40q-1-24 22-24 19 0 21 20l9 7q-12 3-24-3Z"/><path class="l" d="M32 16v24"/>',
-    band: '<circle class="s" cx="32" cy="34" r="20"/><path d="M12 28q20-8 40 0v9q-20-8-40 0Z"/>',
-    wraps: '<path d="M11 16h16v32H11ZM37 16h16v32H37Z"/><path class="t" d="M11 38h16M37 38h16"/>',
-    belt: '<path d="M4 23h56v18H4Z"/><path class="s2" d="M26 20h12v24H26Z"/><path class="l" d="M10 32h10M44 32h10"/>',
-    knee: '<path d="M10 12h18l-2 40H12ZM36 12h18l-2 40H38Z"/><path class="l" d="M12 30h14M38 30h14"/>'
-  };
-  const glyphOf = it => it.tog ? ({ cap: "cap", band: "band", wraps: "wraps", belt: "belt", sleeves: "knee" })[it.tog] : it.set.shoeType || (it.set.sockH ? "sock" + ({ none: "N", low: "L", crew: "C", high: "H" })[it.set.sockH] : it.set.bottom || it.set.top);
-  const thumb = it => { const c1 = it.colors.length ? look[it.colors[0]] : look.skin, c2 = it.cat === "chaussures" ? look.sole : look.trim;
-    return `<svg class="sl-th" viewBox="0 0 64 64" aria-hidden="true" style="--c1:${c1};--c2:${c2};--sk:${look.skin}">${GLYPH[glyphOf(it)] || ""}</svg>`; };
   function vestiaire() {
-    const W = D.WARDROBE, lab = k => `<p class="sl-slab">${esc(AVL[k])}</p>`, items = W.items.filter(it => it.cat === avState.cat && (!it.sex || it.sex === look.sex));
-    const worn = items.filter(it => it.won && D.wearing(look, it)), keys = []; worn.forEach(it => it.colors.forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const W = D.WARDROBE, lab = k => `<p class="sl-slab">${esc(AVL[k])}</p>`;
     const rail = `<div class="sl-row sl-cats" role="tablist" aria-label="Rayons">${W.cats.concat([["tenues", "Tenues complètes"]]).map(([id, n]) => `<button class="sl-chip" role="tab" data-cat="${id}" aria-selected="${avState.cat === id}">${n}</button>`).join("")}</div>`;
-    if (avState.cat === "tenues") { const nameOf = (l, cat) => { const it = W.items.find(x => x.cat === cat && x.set && Object.keys(x.set).every(k => l[k] === x.set[k])); return it ? it.name : ""; };
-      return rail + `<div class="sl-row sl-shop" role="group" aria-label="Tenues complètes">${W.presets.map(p => { const l = p.look, on = Object.keys(l).every(k => look[k] === l[k]);
-        return `<button class="sl-card" data-preset="${p.id}" aria-pressed="${on}"><svg class="sl-th" viewBox="0 0 64 64" aria-hidden="true" style="--c1:${l.tee};--c2:${l.trim}">${GLYPH[l.top]}<path style="fill:${l.shorts}" d="M4 58h18v4H4Z"/><path style="fill:${l.socks}" d="M23 58h18v4H23Z"/><path style="fill:${l.shoe}" d="M42 58h18v4H42Z"/></svg>
-          <small>Tenue complète</small><b>${esc(p.name)}</b><span>${esc([nameOf(l, "haut"), nameOf(l, "bas"), nameOf(l, "chaussures")].filter(Boolean).join(" · "))}</span>${on ? "<i>Portée</i>" : ""}</button>`; }).join("")}</div>
-        <p class="sl-note">Un point de départ : une fois la tenue enfilée, chaque pièce et chaque coloris se changent dans les rayons.</p>`; }
+    if (avState.cat === "tenues") {
+      return rail + `<div class="sl-shop" role="group" aria-label="Tenues complètes">${W.presets.map(p => { const l = p.look, on = Object.keys(l).every(k => look[k] === l[k]);
+        const top = W.items.find(x => x.set && x.cat === "haut" && x.set.top === l.top && x.set.teePrint === l.teePrint) || W.items[0], bot = W.items.find(x => x.set && x.cat === "bas" && x.set.bottom === l.bottom && x.set.shortsPrint === l.shortsPrint);
+        const L = { ...look, ...l };
+        return `<div class="sl-card${on ? " on" : ""}"><button class="sl-pic" data-preset="${p.id}" aria-pressed="${on}" aria-label="Enfiler la tenue ${esc(p.name)}">
+          <span class="sl-duo"><img src="${flatURL(top, L)}" alt=""><img src="${bot ? flatURL(bot, L) : ""}" alt=""></span>${on ? "<i>Portée</i>" : ""}</button>
+          <p class="sl-ptitle">Tenue complète | ${esc(p.name)}</p><p class="sl-pnote">${esc([top.type, bot && bot.type].filter(Boolean).join(" · "))}</p></div>`; }).join("")}</div>
+        <p class="sl-note">Un point de départ : une fois la tenue enfilée, chaque pièce et chaque coloris se changent dans les rayons.</p>`;
+    }
+    const items = W.items.filter(it => it.cat === avState.cat && (!it.sex || it.sex === look.sex));
+    const worn = items.filter(it => it.won && D.wearing(look, it)), keys = []; worn.forEach(it => it.colors.slice(1).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const printed = avState.cat === "haut" && look.top !== "none" && look.teePrint !== "uni" || avState.cat === "bas" && look.shortsPrint === "numero";
     return `${rail}
-      <div class="sl-row sl-shop" role="group" aria-label="Pièces du rayon">${items.map(it => { const on = it.won && D.wearing(look, it);
-        return `<button class="sl-card" data-piece="${it.id}" aria-pressed="${on}"${it.won ? "" : ' aria-disabled="true"'}>${thumb(it)}<small>${esc(it.line)}</small><b>${esc(it.name)}</b>
-          <span>${it.won ? esc(it.note) : lockSvg + esc(it.cond)}</span>${on ? '<i>Porté</i>' : ""}</button>`; }).join("")}</div>
+      ${avState.cat === "haut" ? `<div class="sl-row"><button class="sl-chip" data-back aria-pressed="${avState.back}">${avState.back ? "Voir de face" : "Voir le dos"}</button></div>` : ""}
+      <div class="sl-shop" role="group" aria-label="Pièces du rayon">${items.map(it => { const on = it.won && D.wearing(look, it), k = it.colors[0], cur = k ? look[k] : null;
+        return `<div class="sl-card${on ? " on" : ""}${it.won ? "" : " locked"}">
+          <button class="sl-pic" data-piece="${it.id}" aria-pressed="${on}"${it.won ? "" : ' aria-disabled="true"'} aria-label="${esc(D.pieceTitle(it, look))}${on ? ", porté" : ""}">
+            <img src="${flatURL(it, look, on ? null : (it.ways[0] || {}).h)}" alt="" width="160" height="160">${on ? "<i>Porté</i>" : ""}${it.won ? "" : `<b class="sl-lockb">${lockSvg}</b>`}</button>
+          <p class="sl-ptitle">${esc(D.pieceTitle(it, on ? look : null))}</p>
+          <p class="sl-pnote">${it.won ? esc(it.note) : esc("À gagner : " + it.cond)}</p>
+          ${it.won && it.ways.length ? `<div class="sl-ways" role="radiogroup" aria-label="Coloris">${it.ways.map(w => `<button class="sl-way" role="radio" data-piece="${it.id}" data-way="${w.h}" style="--c:${w.h}" aria-checked="${on && cur === w.h}" aria-label="${esc(w.n)}" title="${esc(w.n)}"></button>`).join("")}</div>` : ""}
+        </div>`; }).join("")}</div>
+      ${worn.length && worn[0].colors[0] ? `<details class="sl-more"><summary>Tous les coloris</summary>${lab(worn[0].colors[0])}${swatches(worn[0].colors[0], D.LOOK.cloth, CLOTH_N)}</details>` : ""}
+      ${printed ? `<p class="sl-slab">Imprimé</p><div class="sl-row" role="radiogroup" aria-label="Imprimé">${[["ton", "Ton sur ton"], ["trim", "Couleur d'accent"]].map(([v, n]) => `<button class="sl-chip" role="radio" data-k="ink" data-val="${v}" aria-checked="${look.ink === v}">${n}</button>`).join("")}</div>` : ""}
       ${keys.map(k => lab(k) + (k === "sole" ? swatches(k, D.LOOK.sole, SOLE_N) : swatches(k, D.LOOK.cloth, CLOTH_N))).join("")}
-      <p class="sl-note">${avState.cat === "accessoires" ? "Les accessoires se cumulent : touche une pièce pour la mettre ou l'enlever." : "Touche une pièce pour l'essayer, puis choisis ses coloris."} Écran test : seul le tee du cycle est verrouillé.</p>`;
+      <p class="sl-note">${avState.cat === "accessoires" ? "Les accessoires se cumulent : touche une pièce pour la mettre ou l'enlever." : "Touche une pièce pour l'essayer, une pastille pour changer de coloris."} Écran test : seul le tee du cycle est verrouillé.</p>`;
   }
   let rebT = null, saveLookT = null; bag.push(() => { clearTimeout(rebT); clearTimeout(saveLookT); });
   function rebuildAthlete() {
@@ -526,18 +515,23 @@ async function run(root, ctx, h) {
     clearTimeout(saveLookT); saveLookT = setTimeout(() => { salle = D.setAvatar(salle, look); ctx.saveSalle(salle); }, 500);
   }
   if (AV) fontsReady.then(() => { if (!h.dead && avState.tab === "sac") renderAvatar(); });
+  if (AV) flatsReady.then(() => { if (!h.dead && avState.tab === "tenue") { renderAvatar(); rebuildAthlete(); } });
   if (AV) {
     const pane = root.querySelector('[data-p="avatar"]');
     on(pane, "click", e => {
-      const tab = e.target.closest("[data-avtab]"), b = e.target.closest("[data-val],[data-tog],[data-move],[data-zoom],[data-patch],[data-item],[data-piece],[data-preset],[data-cat]");
+      const tab = e.target.closest("[data-avtab]"), b = e.target.closest("[data-val],[data-tog],[data-move],[data-zoom],[data-patch],[data-item],[data-piece],[data-preset],[data-cat],[data-back]");
       if (tab) { sfx.unlock(); sfx.click(); avState.tab = tab.dataset.avtab; avState.zoom = false; if (avState.tab === "sac") avIdle(); goalTo(viewStation()); renderAvatar(); return; }
       if (!b) return; sfx.unlock(); sfx.click();
       if (b.hasAttribute("data-zoom")) { avState.zoom = !avState.zoom; goalTo(viewStation()); }
+      else if (b.hasAttribute("data-back")) { avState.back = !avState.back; goalTo(viewStation()); }
       else if (b.dataset.cat) { avState.cat = b.dataset.cat; avIdle(); goalTo(viewStation()); }
       else if (b.dataset.preset) { setLook(D.WARDROBE.presets.find(x => x.id === b.dataset.preset).look, null, true); toast("Tenue « " + D.WARDROBE.presets.find(x => x.id === b.dataset.preset).name + " » enfilée. Tout reste modifiable."); }
       else if (b.dataset.piece) { const it = D.WARDROBE.items.find(x => x.id === b.dataset.piece);
         if (!it.won) toast("Verrouillé. Pour l'obtenir : " + it.cond + ".");
-        else if (it.tog) setLook(it.tog, !look[it.tog], true); else setLook(it.set, null, true); }
+        else if (b.dataset.way) { const ch = Object.assign({}, it.set || { [it.tog]: true }, { [it.colors[0]]: b.dataset.way }); setLook(ch, null, true); }
+        else if (it.tog) setLook(it.tog, !look[it.tog], true);
+        else { const ch = Object.assign({}, it.set); if (it.ways.length && !it.ways.some(w => w.h === look[it.colors[0]])) ch[it.colors[0]] = it.ways[0].h; setLook(ch, null, true); }
+        if (it.won && it.view === "dos" && !b.dataset.way && !avState.back) { avState.back = true; goalTo(viewStation()); } }
       else if (b.dataset.patch || b.dataset.item) {
         const isP = !!b.dataset.patch, id = b.dataset.patch || b.dataset.item, d = (isP ? D.BAG.patches : D.BAG.items).find(x => x.id === id), k = isP ? "patches" : "items", cur = look[k];
         if (!d.won) toast("Verrouillé. Pour l'obtenir : " + d.cond.charAt(0).toLowerCase() + d.cond.slice(1) + ".");
@@ -548,9 +542,9 @@ async function run(root, ctx, h) {
       else if (b.dataset.move) { ex.motion = b.dataset.move; athlete.crossfade(.5); exT = 0; updateLoads(true); }
       else if (b.dataset.tog) setLook(b.dataset.tog, !look[b.dataset.tog], true);
       else setLook(b.dataset.k, b.dataset.val, true);
-      const shop = pane.querySelector(".sl-shop"), sx = shop ? shop.scrollLeft : 0;
+      const sy = sheet.scrollTop;
       renderAvatar();
-      const shop2 = pane.querySelector(".sl-shop"); if (shop2) shop2.scrollLeft = sx;   // le rayon ne revient pas au début à chaque essai
+      sheet.scrollTop = sy;   // la grille ne remonte pas en haut à chaque essai   // le rayon ne revient pas au début à chaque essai
     });
     on(pane, "input", e => { const r = e.target.closest('input[type="range"]'); if (!r) return; setLook(r.dataset.k, +r.value / 100);
       r.setAttribute("aria-valuetext", Math.round(+r.value) + " %"); });

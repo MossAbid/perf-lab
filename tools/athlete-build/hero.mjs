@@ -182,6 +182,13 @@ function build(key) {
   for (const k in BOTTOMS) { const [hem, flare] = BOTTOMS[k], tight = !flare;
     addGarment("shorts", "shorts", only(LEG, p => Math.min(waistY - p[1], p[1] - hem)), { opt: "bottom:" + k, zone: 1, smooth: tight ? 1 : 3, puff: p => tight ? .0036 : .005 + flare * sm((waistY - .06 - p[1]) / .2) },
       [["waistband", "trim", p => p[1] - (waistY - .032)]]); }
+  /* short ample à large ceinture élastique (logo tissé), jogging resserré à la cheville par un bord-côte */
+  { const hem = F ? thY - .12 : kneeY + .17;
+    addGarment("shorts", "shorts", only(LEG, p => Math.min(waistY - p[1], p[1] - hem)), { opt: "bottom:ample", zone: 1, smooth: 3, puff: p => .006 + .017 * sm((waistY - .07 - p[1]) / .18) },
+      [["waistband", "trim", p => p[1] - (waistY - .055)]]);
+    const jh = ankY + .055;
+    addGarment("shorts", "shorts", only(LEG, p => Math.min(waistY - p[1], p[1] - jh)), { opt: "bottom:jogger", zone: 1, smooth: 3, puff: p => .006 + .011 * sm((p[1] - (jh + .06)) / .12) * sm((waistY - .05 - p[1]) / .15) },
+      [["waistband", "ribB", p => p[1] - (waistY - .04)], ["legcuff", "ribB", p => (jh + .045) - p[1]]]); }
 
   /* ----- hauts : tee, débardeur, manches longues ; brassière (gabarit féminin) ----- */
   {
@@ -198,6 +205,20 @@ function build(key) {
     const tankF = p => Math.min(p[1] - hem, ell(p, tc, tr), nk[1] - .012 - p[1], hole(p), shX - .012 - Math.abs(p[0]));
     addGarment("top", "top", tankF, { opt: "top:tank", zone: 1, smooth: 2, puff: loose },
       [["binding", "trim", p => .011 - Math.min(ell(p, tc, tr), hole(p))]]);
+    /* coupes de la collection (10/12, inspiration boutique de box) : tee oversize (épaule tombante, manche au coude, ourlet bas),
+       débardeur échancré (emmanchures jusqu'aux côtes), sweat col rond (bords-côtes) ; col, poignets et bas en bord-côte ton sur ton */
+    const ovHem = thY - (F ? .05 : .075), big = p => .009 + (F ? .007 : .013) * sm((thY + .3 - p[1]) / .25);
+    addGarment("top", "top", p => Math.min(p[1] - ovHem, shX + .2 - Math.abs(p[0]), ell(p, cc, cr), capY - p[1]), { opt: "top:oversize", zone: 1, smooth: 3, puff: big },
+      [["collar", "rib", p => .016 - ell(p, cc, cr)]]);
+    const cut = p => Math.min(...["L", "R"].map(s => ell(p, V.add(Sm[s], [0, -.07, 0]), F ? [.075, .17, .15] : [.09, .2, .17])));
+    addGarment("top", "top", p => Math.min(p[1] - ovHem, ell(p, cc, cr), capY - p[1], cut(p), shX + .01 - Math.abs(p[0])), { opt: "top:cutoff", zone: 1, smooth: 3, puff: big },
+      [["collar", "rib", p => .014 - ell(p, cc, cr)]]);
+    const swHem = thY - .045, swF = (h, slv) => p => Math.min(p[1] - h, slv - Math.abs(p[0]), ell(p, cc, cr), capY - p[1]);
+    addGarment("top", "top", swF(swHem, wrX - .025), { opt: "top:sweat", zone: 1, smooth: 3, puff: p => .01 + .008 * sm((thY + .3 - p[1]) / .25) },
+      [["cuff", "rib", p => Math.abs(p[0]) - (wrX - .07)], ["hemband", "rib", p => (swHem + .05) - p[1]], ["collar", "rib", p => .018 - ell(p, cc, cr)]]);
+    if (F) { const ch = J.spine_03[1] - .07;
+      addGarment("top", "top", swF(ch, wrX - .025), { opt: "top:sweatcrop", zone: 1, smooth: 3, puff: () => .011 },
+        [["cuff", "rib", p => Math.abs(p[0]) - (wrX - .07)], ["hemband", "rib", p => (ch + .04) - p[1]], ["collar", "rib", p => .018 - ell(p, cc, cr)]]); }
     if (F) { const bh = J.spine_03[1] - .055, braF = p => Math.min(p[1] - bh, ell(p, tc, tr), nk[1] - .012 - p[1], hole(p), shX - .012 - Math.abs(p[0]));
       addGarment("top", "top", braF, { opt: "top:crop", zone: 1, smooth: 2, puff: () => .0045 }, [["band", "trim", p => (bh + .028) - p[1]]]); }
   }

@@ -11,6 +11,7 @@
    ================================================================================================ */
 import * as T from "./vendor/three.module.min.js";
 import { solve, REST } from "./kin.js";
+import { paintTop, paintBottom, paintCap, paintWrap, inkOf, accentOf, tone } from "./prints.js";
 
 const SIDES = ["L", "R"];
 const HELPERS = [   // [nom, os dont il prend l'origine, os a, os b, part de b]
@@ -19,39 +20,48 @@ const HELPERS = [   // [nom, os dont il prend l'origine, os a, os b, part de b]
   ["hipH", "thigh", "pelvis", "thigh", .5], ["kneeH", "shin", "thigh", "shin", .5]
 ];
 const DEF = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "", beard: "non", tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", teePrint: "uni", socks: "#e9e6df", trim: "",
-  top: "tee", bottom: "short", sockH: "low", shoeType: "train", sole: "#edeae2", gear: "#16181b", capColor: "#16181b", cap: false, band: false, belt: false, sleeves: false, wraps: false };
+  top: "tee", bottom: "short", shortsPrint: "uni", ink: "ton", sockH: "low", shoeType: "train", sole: "#edeae2", gear: "#16181b", capColor: "#16181b", cap: false, band: false, belt: false, sleeves: false, wraps: false };
 const FONT = '"Zen Kaku Gothic New",system-ui,sans-serif';
 
 /* ---------- imprimés du haut ----------
    Le haut est taillé dans le corps et n'a pas de dépliage à lui : on le projette à plat, devant sur la moitié gauche de la
    texture, dos sur la moitié droite (en miroir, pour que le texte se lise de dos). 1 m = PX pixels, le bas de la texture est à y = Y0. */
 const PX = 1024 / 1.2, Y0 = .86, YT = Y0 + 512 / PX;
-function printGeo(g) {
+/* projection plane : devant sur la moitié gauche de la texture, dos sur la moitié droite (miroir) ; W : largeur d'une moitié en m */
+function printGeo(g, W, y0, H) {
   const s = g.toNonIndexed(), p = s.attributes.position, n = s.attributes.normal, uv = s.attributes.uv, u = [0, 0, 0];
   for (let i = 0; i < p.count; i += 3) {
-    for (let k = 0; k < 3; k++) { const x = p.getX(i + k); u[k] = n.getZ(i + k) >= 0 ? Math.min(.49, Math.max(.01, .25 + x / 1.2)) : Math.min(.99, Math.max(.51, .75 - x / 1.2)); }
+    for (let k = 0; k < 3; k++) { const x = p.getX(i + k); u[k] = n.getZ(i + k) >= 0 ? Math.min(.49, Math.max(.01, .25 + x / (2 * W))) : Math.min(.99, Math.max(.51, .75 - x / (2 * W))); }
     if (Math.max(u[0], u[1], u[2]) - Math.min(u[0], u[1], u[2]) > .5) for (let k = 0; k < 3; k++) if (u[k] > .5) u[k] -= 1;   // couture du côté : pas de texture étirée
-    for (let k = 0; k < 3; k++) uv.setXY(i + k, u[k], (p.getY(i + k) - Y0) * PX / 512);
+    for (let k = 0; k < 3; k++) uv.setXY(i + k, u[k], (p.getY(i + k) - y0) / H);
   }
   return s;
 }
-function teeTexture(print, tee, accent) {
-  const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d"), col = new T.Color(tee);
-  const ink = col.getHSL({}).l > .55 ? "#16181b" : "#f2f0ea", F = 256, B = 768, Y = y => (YT - y) * PX;   // F, B : milieu de la poitrine, milieu du dos
-  g.fillStyle = tee; g.fillRect(0, 0, 1024, 512); g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle";
-  const txt = (s, x, y, px, sp) => { g.font = `700 ${px}px ${FONT}`; try { g.letterSpacing = (sp || 0) + "px"; } catch (e) { } g.fillText(s, x + (sp || 0) / 2, Y(y)); };
-  if (print === "mosslab") {
-    txt("MOSS LAB", F + .085 * PX, 1.365, 17, 2); g.fillStyle = accent; g.fillRect(F + .045 * PX, Y(1.348), .08 * PX, 3);
-    g.fillStyle = ink; txt("MOSS", B, 1.37, 74, 6); txt("LAB", B, 1.292, 74, 22); g.fillStyle = accent; g.fillRect(B - 92, Y(1.248), 184, 5);
-    g.fillStyle = ink; txt("EST. 2026", B, 1.222, 15, 5);
-  } else if (print === "perflab") {
-    txt("PERF LAB", F, 1.335, 44, 7); g.fillStyle = accent; g.fillRect(F - 80, Y(1.3), 160, 4); g.fillStyle = ink; txt("PERF LAB", B, 1.4, 16, 4);
-  } else if (print === "bande") {
-    g.fillStyle = accent; g.fillRect(0, Y(1.345), 1024, .05 * PX); g.fillStyle = ink; g.fillRect(0, Y(1.288), 1024, 4); txt("MOSS LAB", F + .085 * PX, 1.395, 13, 2);
-  } else if (print === "norep") {
-    g.strokeStyle = ink; g.lineWidth = 4; g.strokeRect(F - 84, Y(1.37), 168, .075 * PX); txt("NO REP", F, 1.334, 40, 3); g.fillStyle = accent; txt("MOSS LAB", B, 1.4, 16, 4);
-  }
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
+/* casquette : projection de face sur sa propre boîte ; les faces qui ne regardent pas devant prennent le coin uni */
+function capGeo(g) {
+  const s = g.toNonIndexed(), p = s.attributes.position, n = s.attributes.normal, uv = s.attributes.uv; s.computeBoundingBox(); const b = s.boundingBox;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, n.getZ(i) > .25 ? (p.getX(i) - b.min.x) / (b.max.x - b.min.x) : .02, n.getZ(i) > .25 ? (p.getY(i) - b.min.y) / (b.max.y - b.min.y) : .02);
+  return s;
+}
+/* bandes de poignet : projection cylindrique autour de l'avant-bras (coude → poignet de la pose de liaison) */
+function wrapGeo(g, J) {
+  const s = g.toNonIndexed(), p = s.attributes.position, uv = s.attributes.uv, v = new T.Vector3(), a = new T.Vector3(), e = new T.Vector3(), x1 = new T.Vector3(), y1 = new T.Vector3();
+  const ax = [0, 1].map(k => { const E = new T.Vector3(...J.elbow[k]), W = new T.Vector3(...J.wrist[k]), d = W.clone().sub(E).normalize(), xx = new T.Vector3(0, 1, 0).cross(d).normalize(); return { E, d, xx, yy: d.clone().cross(xx) }; });
+  for (let i = 0; i < p.count; i += 3) { const k = p.getX(i) < 0 ? 0 : 1, A = ax[k]; const us = [];
+    for (let j = 0; j < 3; j++) { v.set(p.getX(i + j), p.getY(i + j), p.getZ(i + j)).sub(A.E); const along = v.dot(A.d), ang = Math.atan2(v.dot(A.yy), v.dot(A.xx)); us.push([(ang / (2 * Math.PI) + 1) % 1, along]); }
+    if (Math.max(...us.map(q => q[0])) - Math.min(...us.map(q => q[0])) > .5) us.forEach(q => { if (q[0] > .5) q[0] -= 1; });
+    us.forEach((q, j) => uv.setXY(i + j, q[0], (q[1] - .2) / .1)); }
+  return s;
+}
+const canvasTex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"));
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; };
+function teeTexture(print, base, o) {
+  return canvasTex(1024, 512, g => { g.fillStyle = base; g.fillRect(0, 0, 1024, 512); const Y = y => (YT - y) * PX;
+    paintTop(g, print, { x: 256, y: Y, s: PX }, { x: 768, y: Y, s: PX }, o); });
+}
+const SPX = 1024, SY0 = .05;   // bas : 1 m = 1024 px, de y = .05 à 1.05
+function bottomTexture(kind, base, o) {
+  return canvasTex(1024, 1024, g => { g.fillStyle = base; g.fillRect(0, 0, 1024, 1024); paintBottom(g, kind, { x: 256, y: y => (SY0 + 1 - y) * SPX, s: SPX }, o); });
 }
 const STYLES = { m: ["court", "ras"], f: ["chignons", "long", "ras"] };
 const url = n => new URL("./hero/" + n + "?v=4", import.meta.url).href;   // v = version du format : un ancien fichier en cache HTTP ne se mélange pas au nouveau
@@ -82,7 +92,7 @@ export function loadHero(sex) {
       g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("normal", new T.BufferAttribute(nrm, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2));
       g.setAttribute("skinIndex", new T.Uint16BufferAttribute(new Uint8Array(buf, p.ji, n * 4), 4)); g.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
       g.setIndex(new T.BufferAttribute(new Uint16Array(buf, p.idx, p.tris * 3), 1));
-      return { name: p.name, mat: p.mat, opt: p.opt || "", role: p.role || "", geo: g, geoP: p.name === "top" ? printGeo(g) : null, zone: p.zone != null ? new Uint16Array(buf, p.zone, n) : null, skinned: {} };
+      return { name: p.name, mat: p.mat, opt: p.opt || "", role: p.role || "", geo: g, geoP: p.name === "top" ? printGeo(g, .6, Y0, 512 / PX) : p.name === "shorts" ? printGeo(g, .5, SY0, 1) : p.name === "cap" ? capGeo(g) : null, zone: p.zone != null ? new Uint16Array(buf, p.zone, n) : null, skinned: {} };
     });
     return CACHE[sex] = { bones: meta.bones, zones: meta.zones || {}, parts, tex: Object.assign({ skin }, sh) };
   }).catch(e => { pending[sex] = null; throw e; });
@@ -139,20 +149,27 @@ export function createAthlete(look) {
   };
   const hairC = new T.Color(L0.hair).multiplyScalar(1.9).addScalar(.02), accent = new T.Color(L0.shoe), trimC = new T.Color(L0.trim || L0.shoe);
   const dark = (hex, k) => new T.Color(hex).multiplyScalar(k);
-  const print = L0.top !== "none" && L0.teePrint && L0.teePrint !== "uni" ? L0.teePrint : "", teeT = print ? teeTexture(print, L0.tee, "#" + trimC.getHexString()) : null;
+  const trimHex = "#" + trimC.getHexString(), inkFor = (b, pr) => inkOf(b, { ink: L0.ink, trim: trimHex }, pr);
+  const print = L0.top !== "none" && L0.teePrint && L0.teePrint !== "uni" ? L0.teePrint : "", teeT = print ? teeTexture(print, L0.tee, { base: L0.tee, ink: inkFor(L0.tee, print), accent: accentOf(L0.tee, { ink: L0.ink, trim: trimHex }, print) }) : null;
+  const bp = L0.shortsPrint && L0.shortsPrint !== "uni" ? L0.shortsPrint : "", botT = bp ? bottomTexture(bp, L0.shorts, { base: L0.shorts, ink: inkFor(L0.shorts, bp) }) : null;
+  const capT = L0.cap ? canvasTex(256, 128, g => paintCap(g, { base: L0.capColor, accent: trimHex })) : null;
+  const wrapT = L0.wraps ? canvasTex(256, 64, g => paintWrap(g, { base: L0.gear, accent: trimHex })) : null;
+  if (wrapT) wrapT.repeat.set(1, 1);
   const MAT = {
     skin: mk({ map: X.skin, color: ratio(L0.skin, DEF.skin), rough: .62 }),
-    top: teeT ? mk({ map: teeT, color: 0xffffff, side: T.DoubleSide }) : mk({ color: L0.tee, side: T.DoubleSide }), shorts: mk({ color: L0.shorts, side: T.DoubleSide }), trim: mk({ color: trimC, side: T.DoubleSide }),
+    top: teeT ? mk({ map: teeT, color: 0xffffff, side: T.DoubleSide }) : mk({ color: L0.tee, side: T.DoubleSide }), shorts: botT ? mk({ map: botT, color: 0xffffff, side: T.DoubleSide }) : mk({ color: L0.shorts, side: T.DoubleSide }),
+    rib: mk({ color: tone(L0.tee, .1), side: T.DoubleSide }), ribB: mk({ color: tone(L0.shorts, .1), side: T.DoubleSide }), trim: mk({ color: trimC, side: T.DoubleSide }),
     socks: mk({ color: L0.socks, side: T.DoubleSide }), shoes: mk({ color: accent.clone().lerp(new T.Color(0xffffff), .06), rough: .6 }), sole: mk({ color: L0.sole, rough: .7 }),
     lace: mk({ color: new T.Color(L0.sole).lerp(new T.Color(0x8a8a86), .12), rough: .8 }),
-    gear: mk({ color: L0.gear, rough: .8 }), belt: mk({ color: new T.Color(L0.gear).lerp(new T.Color(0x3a2a1e), .35), rough: .55 }), wrap: mk({ color: new T.Color(L0.gear).lerp(new T.Color(0xffffff), .06), rough: .9 }),
-    cap: mk({ color: L0.capColor, side: T.DoubleSide }), capband: mk({ color: dark(L0.capColor, .8).addScalar(.03), side: T.DoubleSide }),
+    gear: mk({ color: L0.gear, rough: .8 }), belt: mk({ color: new T.Color(L0.gear).lerp(new T.Color(0x3a2a1e), .35), rough: .55 }), wrap: wrapT ? mk({ map: wrapT, color: 0xffffff, rough: .9 }) : mk({ color: new T.Color(L0.gear).lerp(new T.Color(0xffffff), .06), rough: .9 }),
+    cap: mk({ color: L0.capColor, side: T.DoubleSide }), capFront: capT ? mk({ map: capT, color: 0xffffff, side: T.DoubleSide }) : null, capband: mk({ color: dark(L0.capColor, .8).addScalar(.03), side: T.DoubleSide }),
     eyes: mk({ map: X.eye, color: 0xffffff, rough: .25 }),
     hair1: mk({ map: X.hair1, color: hairC, side: T.DoubleSide, rough: .7 }), hair2: mk({ map: X.hair2, color: hairC, side: T.DoubleSide, rough: .7 })
   };
   /* liseré : la même géométrie, retournée et gonflée le long des normales */
   const lineMat = new T.MeshBasicMaterial({ color: cel ? 0x1b1512 : 0x2a1f1a, side: T.BackSide }), lineW = cel ? "0.0042" : "0.0032";
   lineMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\ttransformed += normalize( objectNormal ) * " + lineW + ";"); }; lineMat.customProgramCacheKey = () => "line" + lineW;
+  for (const k in MAT) if (!MAT[k]) delete MAT[k];
   const BASE = {}; for (const k in MAT) BASE[k] = MAT[k].color.clone();
   const lineBase = lineMat.color.clone();
 
@@ -165,10 +182,11 @@ export function createAthlete(look) {
   let mask = 0; for (const k in HB.zones) if (on[k]) mask |= HB.zones[k];
   HB.parts.forEach(p => {
     if (p.opt && !on[p.opt]) return;
-    const geo = teeT && p.geoP ? p.geoP : skinUnder(p, mask);
+    const printed = p.name === "top" ? teeT : p.name === "shorts" ? botT : p.name === "cap" ? capT : null;
+    const geo = printed && p.geoP ? p.geoP : p.name === "wraps" && wrapT ? (p.geoW || (p.geoW = wrapGeo(p.geo, J0))) : skinUnder(p, mask);
     const add = (mat, line) => { const me = new T.SkinnedMesh(geo, mat); me.name = p.name + (line ? ":liseré" : ""); me.bind(skeleton, new T.Matrix4());
       me.castShadow = !line && p.role !== "brows"; me.receiveShadow = !line && !cel; me.frustumCulled = false; group.add(me); };
-    add(MAT[p.mat]);
+    add(p.name === "cap" && capT ? MAT.capFront : MAT[p.mat]);
     if (p.mat !== "eyes" && p.role !== "brows") add(lineMat, true);
   });
 
@@ -203,7 +221,7 @@ export function createAthlete(look) {
       lineMat.color.copy(ink).lerp(lineBase, 1 - flat);
     },
     setInk(hex) { ink.set(hex); },
-    dispose() { for (const k in MAT) MAT[k].dispose(); lineMat.dispose(); skeleton.dispose(); if (teeT) teeT.dispose(); }   // géométries et textures : en cache, partagées
+    dispose() { for (const k in MAT) MAT[k].dispose(); lineMat.dispose(); skeleton.dispose(); [teeT, botT, capT, wrapT].forEach(t => t && t.dispose()); }   // géométries et textures : en cache, partagées
   };
   return api;
 }

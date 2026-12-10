@@ -116,6 +116,17 @@ t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le b
   /* tenue : motif gagné seulement, liserés qui suivent les chaussures tant qu'ils ne sont pas choisis */
   assert.equal(S.normLook({ teePrint: "cycle1" }).teePrint, "mosslab", "motif verrouillé refusé"); assert.equal(S.normLook({ teePrint: "NOREP" }).teePrint, "norep");
   assert.equal(S.normLook({ shoe: "#2f5d8c" }).trim, "#2f5d8c"); assert.equal(S.normLook({ shoe: "#2f5d8c", trim: "#c9962e" }).trim, "#c9962e"); assert.equal(S.normLook({ socks: "#16181b" }).socks, "#16181b");
+  /* vestiaire : coupes, imprimés de collection, encre ; pièces propres au gabarit ; catalogue cohérent */
+  const v = S.normLook({ top: "oversize", teePrint: "kintsugi", shortsPrint: "camo", ink: "trim", tee: "#E6E0D2", bottom: "jogger" });
+  assert.deepStrictEqual([v.top, v.teePrint, v.shortsPrint, v.ink, v.tee, v.bottom], ["oversize", "kintsugi", "camo", "trim", "#e6e0d2", "jogger"]);
+  assert.equal(S.normLook({ top: "sweatcrop" }).top, "sweat", "sweat court : gabarit féminin seulement"); assert.equal(S.normLook({ sex: "f", top: "sweatcrop" }).top, "sweatcrop");
+  assert.equal(S.normLook({ shortsPrint: "fleurs", ink: "or" }).shortsPrint, "uni"); assert.equal(S.normLook({ ink: "or" }).ink, "ton");
+  S.WARDROBE.items.forEach(it => { assert.ok(it.type && it.line && (it.set || it.tog), it.id);
+    (it.ways || []).forEach(w => assert.ok(S.LOOK.cloth.includes(w.h) || S.LOOK.sole.includes(w.h), it.id + " : coloris hors palette " + w.h));
+    if (it.set) Object.keys(it.set).forEach(k => assert.ok(k === "teePrint" ? true : S.LOOK[k].includes(it.set[k]), it.id + " : " + k)); });
+  assert.equal(S.LOOK.cloth.length, S.LOOK.clothNames.length, "un nom par couleur");
+  assert.equal(S.pieceTitle(S.WARDROBE.items.find(i => i.id === "ov-kintsugi"), { tee: "#9fbcb5" }), "T-shirt Oversize | Kintsugi | Vert brume");
+  S.WARDROBE.presets.forEach(p => { const n = S.normLook(p.look); Object.keys(p.look).forEach(k => assert.deepStrictEqual(n[k], p.look[k], p.id + " : " + k)); });
   assert.equal(S.normLook({ bagColor: "#2f5d8c" }).bagColor, S.DEFAULT_LOOK.bagColor, "couleur hors nuancier du sac refusée");
   /* sac : patchs et objets gagnés seulement, 3 emplacements, sans doublon ; valeur inconnue ignorée */
   const k = S.normLook({ bagColor: "#B8382C", patches: ["chalk", "pr", "chalk", "inconnu", "jour1", "base", "norep"], items: ["ceinture", "gourde", "gourde", 3] });

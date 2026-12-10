@@ -135,18 +135,26 @@
     q('[data-avtab="tenue"]').click(); await frames(1);
     /* vestiaire : rayons, pièces en vitrine, coloris de la pièce portée, accessoires cumulables, tenues complètes */
     const names = () => d.athlete.group.children.map(c => c.name), piece = id => q('[data-piece="' + id + '"]'), cat = async id => { q('[data-cat="' + id + '"]').click(); await frames(1); };
-    ok("vestiaire : 6 rayons, ouvert sur les hauts, Tee Club porté par défaut", document.querySelectorAll("[data-cat]").length === 6 && d.avState.cat === "haut" && piece("tee-club").getAttribute("aria-pressed") === "true" && !!piece("tee-club").querySelector("i") && !!d.athlete.MAT.top.map);
-    ok("vestiaire : pièces du gabarit seulement (torse nu oui, brassière non), tee du cycle verrouillé", !!piece("torse-nu") && !piece("brassiere") && piece("tee-cycle1").getAttribute("aria-disabled") === "true" && !!piece("tee-cycle1").querySelector("svg"));
-    q('[data-k="tee"][data-val="#2f5d8c"]').click(); piece("tee-cycle1").click(); piece("tee-essentiel").click(); await tick(150);
-    ok("vestiaire : tee bleu uni, le tee du cycle reste verrouillé", d.look.tee === "#2f5d8c" && d.look.teePrint === "uni" && !d.athlete.MAT.top.map && d.athlete.MAT.top.color.getHexString() === "2f5d8c");
-    piece("tank-club").click(); q('[data-k="trim"][data-val="#c9962e"]').click(); await tick(200);
-    ok("vestiaire : débardeur Club, biais contrasté, plus de manches", d.look.top === "tank" && d.look.teePrint === "mosslab" && names().includes("binding") && !names().includes("cuff") && d.athlete.MAT.trim.color.getHexString() === "c9962e");
+    ok("vestiaire : 6 rayons, ouvert sur les hauts, T-shirt Club porté par défaut", document.querySelectorAll("[data-cat]").length === 6 && d.avState.cat === "haut" && piece("tee-club").getAttribute("aria-pressed") === "true" && !!piece("tee-club").querySelector("i") && !!d.athlete.MAT.top.map);
+    ok("vestiaire : grille boutique, photo produit dessinée, titre « Type | Collection | Coloris », pastilles de coloris", !!piece("ov-kintsugi").querySelector('img[src^="data:image"]') && /^T-shirt Oversize \| Kintsugi \| Écru délavé$/.test(piece("ov-kintsugi").closest(".sl-card").querySelector(".sl-ptitle").textContent) && piece("ov-kintsugi").closest(".sl-card").querySelectorAll("[data-way]").length === 4);
+    ok("vestiaire : pièces du gabarit seulement (torse nu oui, brassière non), tee du cycle verrouillé", !!piece("torse-nu") && !piece("bra-ess") && piece("tee-cycle1").getAttribute("aria-disabled") === "true");
+    q('[data-k="tee"][data-val="#2f5d8c"]') ? q('[data-k="tee"][data-val="#2f5d8c"]').click() : 0; piece("tee-cycle1").click(); piece("tee-ess").click(); await tick(150);
+    q('.sl-more [data-k="tee"][data-val="#2f5d8c"]').click(); await tick(150);
+    ok("vestiaire : T-shirt Essentials bleu uni, le tee du cycle reste verrouillé", d.look.tee === "#2f5d8c" && d.look.teePrint === "uni" && !d.athlete.MAT.top.map && d.athlete.MAT.top.color.getHexString() === "2f5d8c");
+    piece("ov-kintsugi").click(); await tick(200);
+    ok("vestiaire : oversize Kintsugi, coloris écru proposé, imprimé au dos (caméra de dos)", d.look.top === "oversize" && d.look.teePrint === "kintsugi" && d.look.tee === "#e6e0d2" && !!d.athlete.MAT.top.map && names().includes("collar") && d.avState.back);
+    q('[data-way="#9fbcb5"][data-piece="ov-kintsugi"]').click(); q('[data-k="ink"][data-val="trim"]').click(); await tick(200);
+    ok("vestiaire : coloris vert brume par pastille, encre en couleur d'accent", d.look.tee === "#9fbcb5" && d.look.ink === "trim" && q('[data-way="#9fbcb5"]').getAttribute("aria-checked") === "true");
+    piece("cut-kintsugi").click(); q('[data-k="trim"][data-val="#c9962e"]').click(); await tick(200);
+    ok("vestiaire : débardeur cut-off, coloris gardé, liseré or", d.look.top === "cutoff" && d.look.tee === "#9fbcb5" && d.athlete.MAT.trim.color.getHexString() === "c9962e");
     piece("torse-nu").click(); await tick(200);
     ok("vestiaire : torse nu, aucun haut ni coloris de haut", d.look.top === "none" && !names().includes("top") && !q('[data-k="tee"]'));
-    piece("long-essentiel").click(); await cat("bas"); piece("legging").click(); await tick(200);
+    piece("sweat-constance").click(); await tick(150); q("[data-back]").click(); await cat("bas"); piece("legging").click(); await tick(200);
     const skinTris = () => d.athlete.group.children.find(c => c.name === "body").geometry.index.count;
-    const covered = skinTris(); piece("court").click(); await tick(200);
-    ok("vestiaire : legging puis short court, la peau sous le tissu n'est pas dessinée", d.look.bottom === "court" && skinTris() > covered && d.goal.r < 3);
+    const covered = skinTris(); piece("sh-camo").click(); await tick(200);
+    ok("vestiaire : legging puis short camo (motif imprimé), la peau sous le tissu n'est pas dessinée", d.look.bottom === "short" && d.look.shortsPrint === "camo" && !!d.athlete.MAT.shorts.map && skinTris() > covered && d.goal.r < 3);
+    piece("jogger").click(); await tick(200);
+    ok("vestiaire : jogging, bords-côtes à la cheville, motif retiré", d.look.bottom === "jogger" && d.look.shortsPrint === "uni" && names().includes("legcuff") && !d.athlete.MAT.shorts.map);
     await cat("chaussettes"); piece("sock-high").click(); q('[data-k="socks"][data-val="#16181b"]').click(); await tick(200);
     ok("vestiaire : chaussettes hautes rayées noires", d.look.sockH === "high" && names().includes("sockband") && d.athlete.MAT.socks.color.getHexString() === "16181b");
     piece("sock-none").click(); await tick(200);
@@ -154,17 +162,17 @@
     await cat("chaussures"); piece("shoe-lift").click(); q('[data-k="sole"][data-val="#b98a55"]').click(); await tick(200);
     ok("vestiaire : chaussures d'haltéro (sangle), semelle gomme, caméra sur les pieds", d.look.shoeType === "lift" && names().includes("strapL") && d.athlete.MAT.sole.color.getHexString() === "b98a55" && d.goal.target.y < .5 && d.look.shoe === "#b8382c");
     await cat("accessoires"); ["acc-cap", "acc-belt", "acc-knee", "acc-wraps", "acc-band"].forEach(id => piece(id).click()); await tick(250);
-    ok("vestiaire : accessoires cumulés, le bandeau s'efface sous la casquette", d.look.cap && d.look.belt && d.look.sleeves && d.look.wraps && d.look.band && ["cap", "brim", "belt", "knee", "wraps"].every(n => names().includes(n)) && !names().includes("band") && document.querySelectorAll('.sl-card[aria-pressed="true"]').length === 5);
+    ok("vestiaire : accessoires cumulés, logo de casquette et lettrage des poignets, le bandeau s'efface sous la casquette", d.look.cap && d.look.belt && d.look.sleeves && d.look.wraps && d.look.band && ["cap", "brim", "belt", "knee", "wraps"].every(n => names().includes(n)) && !names().includes("band") && document.querySelectorAll('.sl-pic[aria-pressed="true"]').length === 5 && !!d.athlete.MAT.capFront.map && !!d.athlete.MAT.wrap.map);
     piece("acc-cap").click(); await tick(200);
     ok("vestiaire : casquette retirée, le bandeau revient", !d.look.cap && !names().includes("cap") && names().includes("band"));
     await cat("tenues"); q('[data-preset="plateau"]').click(); await tick(250);
-    ok("vestiaire : tenue complète « Jour de max » enfilée d'un geste", d.look.top === "tank" && d.look.bottom === "cuissard" && d.look.shoeType === "lift" && d.look.belt && q('[data-preset="plateau"]').getAttribute("aria-pressed") === "true" && document.querySelectorAll("[data-preset]").length === 4);
+    ok("vestiaire : tenue complète « Jour de max » enfilée d'un geste", d.look.top === "cutoff" && d.look.bottom === "cuissard" && d.look.shoeType === "lift" && d.look.belt && q('[data-preset="plateau"]').getAttribute("aria-pressed") === "true" && document.querySelectorAll("[data-preset]").length === 4);
     /* panneau repliable : réduit, la vue reprend toute la hauteur ; les onglets restent accessibles */
     const grab = q('[data-act="grab"]'); d.setMin(true); await tick(750);
     ok("panneau réduit : poignée, onglets encore visibles, athlète en pied", q(".sl-sheet").classList.contains("min") && grab.getAttribute("aria-expanded") === "false" && q(".sl-sheet").getBoundingClientRect().top > innerHeight * .75 === innerWidth < 900 && d.goal.r > 4);
     d.setMin(false); await frames(2);
     ok("panneau rouvert", !q(".sl-sheet").classList.contains("min") && grab.getAttribute("aria-expanded") === "true");
-    await cat("haut"); piece("tee-norep").click(); await tick(200);
+    await cat("haut"); piece("tee-norep").click(); q('[data-way="#16181b"][data-piece="tee-norep"]').click(); q('[data-k="ink"][data-val="ton"]').click(); await tick(200);
     ok("taille fixe : la cinématique ne change pas (mains sur la barre)", typeof d.athlete.update === "function");
     /* onglet Sac (écran test) : couleur, patchs sur le velcro, objets sortis, verrouillés lisibles, zoom */
     q('[data-avtab="sac"]').click(); await frames(2);
@@ -186,7 +194,7 @@
     q("[data-zoom]").click(); q('[data-avtab="tenue"]').click(); await frames(1);
     await tick(700);
     const saved = S.lookOf(St.get(pid()));
-    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#2b3138" && saved.teePrint === "norep" && saved.top === "tee" && saved.bottom === "cuissard" && saved.sockH === "high" && saved.shoeType === "lift" && saved.sole === "#16181b" && saved.belt === true && saved.cap === false && saved.trim === "#b8382c" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
+    ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#16181b" && saved.teePrint === "norep" && saved.top === "tee" && saved.ink === "ton" && saved.bottom === "cuissard" && saved.sockH === "high" && saved.shoeType === "lift" && saved.sole === "#16181b" && saved.belt === true && saved.cap === false && saved.trim === "#2f2f2e" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
     await goto("/"); await tick(200);
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
