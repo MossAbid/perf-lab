@@ -16,6 +16,7 @@ await h.ready; const d = h.debug; d.skipIntro();
 if (q.get("ex")) d.select(q.get("ex")); if (q.get("pane")) d.showPane(q.get("pane"));
 if (q.has("t")) d.freeze(n("t", 0));
 if (q.get("avtab")) { document.querySelector('[data-avtab="' + q.get("avtab") + '"]').click(); if (q.get("zoom") === "1") document.querySelector("[data-zoom]").click(); }
+if (q.get("cat")) document.querySelector('[data-cat="' + q.get("cat") + '"]').click(); if (q.get("piece")) q.get("piece").split(",").forEach(x => document.querySelector('[data-piece="' + x + '"]').click()); if (q.get("min") === "1") d.setMin(true);
 if (q.get("sheet") === "0") document.querySelector(".sl-sheet").hidden = true;
 const g = d.goal; if (q.has("az")) g.az = n("az", 0); if (q.has("pol")) g.pol = n("pol", 1); if (q.has("r")) g.r = n("r", 4); if (q.has("ty")) g.target.y = n("ty", 1); if (q.has("tx")) g.target.x = n("tx", 0); if (q.has("tz")) g.target.z = n("tz", 0);
 d.snap(); for (let i = 0; i < 30; i++) { await new Promise(r => requestAnimationFrame(r)); if (i < 28) d.snap(); }

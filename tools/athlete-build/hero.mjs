@@ -16,8 +16,8 @@ const ROOT = path.resolve(import.meta.dirname, "../.."), SRC = ROOT + "/.hero/ub
 const VERB = process.argv.includes("--v");
 const HAIRDIR = SRC + "/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/";
 const CH = {
-  m: { file: "Superhero_Male_FullBody", hair: { court: "Hair_SimpleParted", ras: "Hair_Buzzed" }, beard: "Hair_Beard", outfit: "tee" },
-  f: { file: "Superhero_Female_FullBody", hair: { chignons: "Hair_Buns", long: "Hair_Long", ras: "Hair_BuzzedFemale" }, outfit: "bra" }
+  m: { file: "Superhero_Male_FullBody", hair: { court: "Hair_SimpleParted", ras: "Hair_Buzzed" }, beard: "Hair_Beard", outfit: "tee", slim: { delt: .2, trap: 0, girth: .98 } },
+  f: { file: "Superhero_Female_FullBody", hair: { chignons: "Hair_Buns", long: "Hair_Long", ras: "Hair_BuzzedFemale" }, outfit: "bra", slim: { delt: .08, trap: 0, girth: 1.03 } }
 };
 const S0 = solve(REST), R0 = S0.bones, I3 = basis([1, 0, 0], [0, 1, 0]);
 const normW = M => { let t = 0; M.forEach(w => t += w); if (t > 0) M.forEach((w, n) => M.set(n, w / t)); return M; };
@@ -55,6 +55,13 @@ function build(key) {
   const bodyM = g.meshes.find(m => m.pos.length > 5000), eyesM = g.meshes.find(m => m.node === "Eyes"), browsM = g.meshes.find(m => m.node === "Eyebrows");
   const sfx = J.upperarm_l[0] < 0 ? { L: "_l", R: "_r" } : { L: "_r", R: "_l" };   // kin « L » est en x < 0
   const P = bodyM.pos;
+  /* affinage (retour de Moss, 10/12) : le gabarit « super-héros » a des deltoïdes et des trapèzes de bande dessinée ;
+     on resserre la boule de l'épaule autour de l'articulation et on abaisse le trapèze, sans toucher aux os. */
+  { const SL = c.slim; ["_l", "_r"].forEach(m => { const S = J["upperarm" + m], sg = Math.sign(S[0]);
+      P.forEach(p => { if (p[0] * sg <= 0) return; const d = V.sub(p, S), r = V.len(d), lat = sm((p[0] * sg - (Math.abs(S[0]) - .07)) / .07), k = SL.delt * (1 - sm(r / .19)) * lat;
+        p[0] -= d[0] * k; p[1] -= d[1] * k * 1.15; p[2] -= d[2] * k; }); });
+    const nY = J.neck_01[1], sX = Math.abs(J.upperarm_l[0]);
+    P.forEach(p => { const ax = Math.abs(p[0]); if (ax > .035 && ax < sX && p[1] > nY - .06) { const t = sm((ax - .035) / .05) * (1 - sm((ax - (sX - .05)) / .05)) * sm((p[1] - (nY - .06)) / .05) * (1 - sm((p[1] - (nY + .06)) / .04)); p[1] -= SL.trap * t; } }); }
   let yTop = -1e9, yMin = 1e9; P.forEach(p => { yTop = Math.max(yTop, p[1]); yMin = Math.min(yMin, p[1]); });
   const s0 = (R0.head.o[1] + .11 + B.headR) / (yTop - yMin);
 
@@ -72,7 +79,7 @@ function build(key) {
   put("neck", [0, neckY, n1[2]], I3, [s0, s0, s0]);
   put("head", [0, headY, n1[2] + (hp[2] - n1[2]) * (headY - n1[1]) / (hp[1] - n1[1])], I3, [s0, s0, s0]);
   const angAbout = (A, Bx) => Math.atan2(V.dot(Bx, A[2]), V.dot(Bx, A[0]));
-  const JJ = {}, GIRTH = 1.07;
+  const JJ = {}, GIRTH = c.slim.girth;
   for (const s of ["L", "R"]) {
     const m = sfx[s], E = J["lowerarm" + m], W = J["hand" + m], S = Sm[s];
     const dir = V.norm(V.sub(W, S)), e = V.sub(E, S); let pole = V.sub(e, V.mul(dir, V.dot(e, dir)));
@@ -152,39 +159,80 @@ function build(key) {
     const rimF = []; F.forEach(f => { for (let k = 0; k < 3; k++) { const a = f[k], b = f[(k + 1) % 3], wa = weld[a], wb = weld[b], e = wa < wb ? wa + "_" + wb : wb + "_" + wa; if (edge.get(e) === 1) rimF.push([b, a, rv(a)], [b, rv(a), rv(b)]); } });
     return { M, F, rimF, fieldOf: i => field(pool.pos[M.src[i]] || [0, 0, 0], M.src[i]) };
   }
-  const drop = [];   // champs « sous la tenue » : la peau y est retirée
+  const zones = {}, zoneF = [];   // tenues qui cachent la peau : opt → bit ; la peau franchement dessous est retirée à l'affichage
   const addGarment = (name, mat, field, o, trims) => {
-    const G = garment(field, o); drop.push(field);
+    const G = garment(field, o);
+    if (o.zone) { zones[o.opt] = 1 << zoneF.length; zoneF.push(field); }
     let rest = G.F.concat(G.rimF);
-    (trims || []).forEach(([tn, tm, tf]) => { const sp = split(G.M, rest, p => -tf(p)); parts.push({ name: tn, mat: tm, mesh: G.M, faces: sp.neg, smooth: true, opt: o.opt }); rest = sp.pos; });
+    /* une bande = plusieurs demi-plans coupés l'un après l'autre (un seul champ « min » raterait les faces plus grandes que la bande) */
+    (trims || []).forEach(([tn, tm, tf]) => { let inside = rest; const out = []; [].concat(tf).forEach(f => { const sp = split(G.M, inside, f); out.push(...sp.neg); inside = sp.pos; });
+      if (inside.length) parts.push({ name: tn, mat: tm, mesh: G.M, faces: inside, smooth: true, opt: o.opt }); rest = out; });
     parts.push({ name, mat, mesh: G.M, faces: rest, smooth: true, opt: o.opt });
   };
   const ell = (p, c, r) => (Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]) - 1) * Math.min(r[0], r[1], r[2]);
-  const legOnly = i => { let w = 0; pool.wts[i].forEach((x, n) => { if (/^(pelvis|waist|thigh|shin|foot|toe)/.test(n)) w += x; }); return w > .5; };
+  const wOf = (i, re) => { let w = 0; pool.wts[i].forEach((x, n) => { if (re.test(n)) w += x; }); return w; };
+  const legOnly = i => wOf(i, /^(pelvis|waist|thigh|shin|foot|toe)/) > .5;
+  const only = (re, f) => (p, i) => i != null && i < P.length && wOf(i, re) <= .5 ? -1 : f(p);
+  const LEG = /^(pelvis|waist|thigh|shin|foot|toe)/, ARM = /^(uarm|farm|tw|wtw|hand|f\d)/, HEAD = /^head/;
+  const F = key === "f";
 
-  /* short : ceinture contrastée, jambes un peu évasées */
-  const waistY = thY + (key === "f" ? .13 : .085), hemS = key === "f" ? thY - .15 : kneeY + .14;
-  const shortsF = (p, i) => i != null && i < P.length && !legOnly(i) ? -1 : Math.min(waistY - p[1], p[1] - hemS);
-  addGarment("shorts", "shorts", shortsF, { smooth: 3, puff: p => .005 + (key === "f" ? .003 : .012) * sm((waistY - .06 - p[1]) / .2) },
-    [["waistband", "trim", p => p[1] - (waistY - .032)]]);
-  /* haut */
-  if (c.outfit === "tee") {
-    const hem = thY - .03, slv = shX + .135, cc = [0, nk[1] + .012, nk[2] + .04], cr = [.074, .05, .082], capY = nk[1] + .02;
-    const teeF = p => Math.min(p[1] - hem, slv - Math.abs(p[0]), ell(p, cc, cr), capY - p[1] + Math.max(0, .1 - Math.abs(p[0])) * 0);
-    addGarment("top", "top", teeF, { smooth: 2, puff: p => .0045 + .006 * sm((thY + .25 - p[1]) / .2) },
-      [["cuff", "trim", p => Math.abs(p[0]) - (slv - .016)], ["collar", "trim", p => .013 - ell(p, cc, cr)]]);
-  } else {
-    const hem = J.spine_03[1] - .055, cc = [0, nk[1] + .0, nk[2] + .05], cr = [.068, .1, .09], capY = nk[1] - .012;
-    const hole = p => Math.min(...["L", "R"].map(s => ell(p, V.add(Sm[s], [0, -.01, .0]), [.062, .1, .12])));
-    const braF = p => Math.min(p[1] - hem, ell(p, cc, cr), capY - p[1], hole(p), shX - .012 - Math.abs(p[0]));
-    addGarment("top", "top", braF, { smooth: 2, puff: () => .0045 }, [["band", "trim", p => (hem + .028) - p[1]]]);
+  /* ----- bas : ceinture contrastée ; short (évasé), short court, cuissard et legging (près du corps) ----- */
+  const waistY = thY + (F ? .13 : .085);
+  const BOTTOMS = { short: [kneeY + (F ? .17 : .14), F ? .008 : .012], court: [thY - (F ? .15 : .17), F ? .004 : .009], cuissard: [kneeY + .1, 0], legging: [ankY + .1, 0] };
+  for (const k in BOTTOMS) { const [hem, flare] = BOTTOMS[k], tight = !flare;
+    addGarment("shorts", "shorts", only(LEG, p => Math.min(waistY - p[1], p[1] - hem)), { opt: "bottom:" + k, zone: 1, smooth: tight ? 1 : 3, puff: p => tight ? .0036 : .005 + flare * sm((waistY - .06 - p[1]) / .2) },
+      [["waistband", "trim", p => p[1] - (waistY - .032)]]); }
+
+  /* ----- hauts : tee, débardeur, manches longues ; brassière (gabarit féminin) ----- */
+  {
+    const hem = thY - .03, cc = [0, nk[1] + .012, nk[2] + .04], cr = [.074, .05, .082], capY = nk[1] + .02, wrX = Math.abs(J["hand" + sfx.L][0]);
+    const sleeve = slv => p => Math.min(p[1] - hem, slv - Math.abs(p[0]), ell(p, cc, cr), capY - p[1]);
+    const loose = p => .0045 + (F ? .003 : .006) * sm((thY + .25 - p[1]) / .2);
+    addGarment("top", "top", sleeve(shX + .135), { opt: "top:tee", zone: 1, smooth: 2, puff: loose },
+      [["cuff", "trim", p => Math.abs(p[0]) - (shX + .119)], ["collar", "trim", p => .013 - ell(p, cc, cr)]]);
+    addGarment("top", "top", sleeve(wrX - .03), { opt: "top:long", zone: 1, smooth: 1, puff: () => .004 },
+      [["cuff", "trim", p => Math.abs(p[0]) - (wrX - .05)], ["collar", "trim", p => .011 - ell(p, cc, cr)]]);
+    /* débardeur : encolure plus basse, emmanchures dégagées, biais contrasté */
+    const tc = [0, nk[1] + .0, nk[2] + .05], tr = F ? [.068, .1, .09] : [.078, .095, .1];
+    const hole = p => Math.min(...["L", "R"].map(s => ell(p, V.add(Sm[s], [0, -.012, 0]), F ? [.062, .1, .12] : [.07, .125, .14])));
+    const tankF = p => Math.min(p[1] - hem, ell(p, tc, tr), nk[1] - .012 - p[1], hole(p), shX - .012 - Math.abs(p[0]));
+    addGarment("top", "top", tankF, { opt: "top:tank", zone: 1, smooth: 2, puff: loose },
+      [["binding", "trim", p => .011 - Math.min(ell(p, tc, tr), hole(p))]]);
+    if (F) { const bh = J.spine_03[1] - .055, braF = p => Math.min(p[1] - bh, ell(p, tc, tr), nk[1] - .012 - p[1], hole(p), shX - .012 - Math.abs(p[0]));
+      addGarment("top", "top", braF, { opt: "top:crop", zone: 1, smooth: 2, puff: () => .0045 }, [["band", "trim", p => (bh + .028) - p[1]]]); }
   }
-  /* chaussettes basses (le pied nu disparaît dans la chaussure) */
-  const sockTop = ankY + .075, sockF = (p, i) => i != null && i < P.length && !legOnly(i) ? -1 : Math.min(sockTop - p[1], p[1] - (ankY - .035));
-  addGarment("socks", "socks", sockF, { smooth: 1, puff: () => .0035 });
+  /* ----- chaussettes : basses, mi-mollet, hautes (deux rayures en haut) ; le pied nu disparaît dans la chaussure ----- */
+  const SOCKS = { low: ankY + .075, crew: ankY + .2, high: kneeY - .075 };
+  for (const k in SOCKS) { const top = SOCKS[k];
+    addGarment("socks", "socks", only(LEG, p => Math.min(top - p[1], p[1] - (ankY - .035))), { opt: "socks:" + k, zone: 1, smooth: 1, puff: () => .0035 },
+      k === "low" ? [] : [["sockband", "trim", [p => p[1] - (top - .03), p => (top - .016) - p[1]]], ["sockband2", "trim", [p => p[1] - (top - .052), p => (top - .04) - p[1]]]]); }
+
+  /* ----- accessoires de la pratique : genouillères, bandes de poignet, ceinture, bandeau, casquette ----- */
+  addGarment("knee", "gear", only(LEG, p => .085 - Math.abs(p[1] - (kneeY + .005))), { opt: "acc:knee", smooth: 1, puff: () => .0075 });
+  { const wx = Math.abs(J["hand" + sfx.L][0]);
+    addGarment("wraps", "wrap", only(ARM, p => Math.min(Math.abs(p[0]) - (wx - .07), (wx + .012) - Math.abs(p[0]))), { opt: "acc:wraps", smooth: 0, puff: () => .0062 },
+      [["wrapband", "trim", [p => Math.abs(p[0]) - (wx - .035), p => (wx - .022) - Math.abs(p[0])]]]); }
+  { const by = waistY + (F ? .0 : .03);
+    addGarment("belt", "belt", only(/^(pelvis|waist|chest)/, p => Math.min(p[1] - by, by + .1 - p[1])), { opt: "acc:belt", smooth: 3, puff: () => .017 },
+      [["beltstrap", "gear", [p => p[1] - (by + .032), p => by + .068 - p[1]]]]); }
+  {
+    /* tête : ligne de la casquette (plus haute devant), bandeau au-dessus des oreilles */
+    let zl = 1e9, zh = -1e9, xh = 0; P.forEach((p, i) => { if (wOf(i, HEAD) > .5 && Math.abs(p[1] - (yTop - .085)) < .012) { zl = Math.min(zl, p[2]); zh = Math.max(zh, p[2]); xh = Math.max(xh, Math.abs(p[0])); } });
+    const cz = (zl + zh) / 2, rz = (zh - zl) / 2, line = (p, y0, sl) => p[1] - (yTop - y0 + sl * (p[2] - cz));
+    addGarment("band", "trim", only(HEAD, p => .021 - Math.abs(line(p, .095, .25))), { opt: "acc:band", smooth: 1, puff: () => .006 });
+    addGarment("cap", "cap", only(HEAD, p => line(p, .085, .22)), { opt: "acc:cap", smooth: 3, puff: () => .011 }, [["capband", "capband", p => -line(p, .071, .22)]]);
+    /* visière : une feuille courbe, fixée à la tête */
+    const M = new Mesh(), NA = 18, NT = 5, FB = [], hw = new Map([["head", 1]]), A = 1.12;
+    for (let a = 0; a <= NA; a++) for (let t = 0; t <= NT; t++) { const an = -A + 2 * A * a / NA, k = t / NT, c = Math.cos(an), s = Math.sin(an);
+      const z0 = cz + (rz + .009) * c, x0 = (xh + .009) * s, y0 = yTop - .085 + .22 * (z0 - cz) + .004;
+      M.add([x0 * (1 + .1 * k), y0 - .02 * k - .012 * k * k - .014 * k * (1 - c), z0 + k * .082 * Math.pow(Math.max(0, Math.cos(an * 1.2)), .6)], [0, 1, 0], [0, 0], hw); }
+    for (let a = 0; a < NA; a++) for (let t = 0; t < NT; t++) { const i = a * (NT + 1) + t, j = i + NT + 1; FB.push([i, j, i + 1], [i + 1, j, j + 1]); }
+    parts.push({ name: "brim", mat: "cap", mesh: M, faces: FB, smooth: true, opt: "acc:cap", up: true });
+  }
   /* peau : tout sauf ce qui est franchement sous la tenue, et le pied */
-  const hidden = i => pool.pos[i][1] < ankY - .012 && legOnly(i) || drop.some(f => f(pool.pos[i], i) > .028);
-  parts.push({ name: "body", mat: "skin", mesh: pool, faces: all.filter(f => !f.every(hidden)) });
+  const footIn = i => pool.pos[i][1] < ankY - .012 && legOnly(i);
+  const zone = pool.pos.map((p, i) => { let z = 0; zoneF.forEach((f, k) => { if (f(p, i) > .028) z |= 1 << k; }); return z; });
+  parts.push({ name: "body", mat: "skin", mesh: pool, faces: all.filter(f => !f.every(footIn)), zone });
   parts.push({ name: "eyes", mat: "eyes", mesh: fromGltf(eyesM), faces: eyesM.faces });
   const hmat = m => /Hair_2/.test(m.mat) ? "hair2" : "hair1";   // deux planches de mèches dans le pack
   parts.push({ name: "brows", mat: hmat(browsM), mesh: fromGltf(browsM), faces: browsM.faces, role: "brows" });
@@ -194,20 +242,37 @@ function build(key) {
   for (const k in c.hair) hairPart(c.hair[k], "hair-" + k, "hair", "hair:" + k);
   if (c.beard) hairPart(c.beard, "beard", "hair", "beard");
 
-  /* ---------- chaussures d'entraînement, construites dans la pose kin ---------- */
-  for (const s of ["L", "R"]) {
+  /* ---------- chaussures, construites dans la pose kin : entraînement, haltérophilie (talon compensé, sangle), course (semelle épaisse) ---------- */
+  const SHOES = {
+    train: { rings: [[-.070, .016, -.066, -.022], [-.062, .034, -.07, .004], [-.038, .041, -.07, .028], [0, .045, -.07, .036], [.035, .047, -.07, .030], [.075, .050, -.07, .010],
+      [.115, .052, -.07, -.012], [.155, .050, -.07, -.026], [.19, .041, -.07, -.036], [.208, .022, -.066, -.046]], sole: () => .05, heel: -.04, laces: [.012, .036, .06, .084, .108] },
+    lift: { rings: [[-.072, .018, -.068, -.016], [-.064, .036, -.07, .012], [-.038, .042, -.07, .034], [0, .046, -.07, .042], [.035, .048, -.07, .036], [.075, .051, -.07, .014],
+      [.115, .053, -.07, -.008], [.155, .052, -.07, -.022], [.192, .045, -.07, -.03], [.21, .026, -.068, -.04]], sole: z => .05 - .03 * (1 - sm((z + .03) / .14)),
+      strap: [.048, .088], laces: [.0, .022, .108, .13] },
+    run: { rings: [[-.078, .018, -.064, -.02], [-.068, .036, -.07, .008], [-.04, .043, -.07, .03], [0, .046, -.07, .036], [.035, .048, -.07, .028], [.075, .051, -.07, .008],
+      [.115, .052, -.07, -.014], [.155, .049, -.068, -.026], [.19, .039, -.062, -.034], [.212, .02, -.052, -.04]], sole: z => .036 - .006 * sm((z - .1) / .1),
+      heel: -.045, laces: [.012, .036, .06, .084, .108] }
+  };
+  for (const kind in SHOES) for (const s of ["L", "R"]) {
+    const SH = SHOES[kind], rings = SH.rings;
     const [X, Y, Zb] = kinB("foot" + s), up = Zb[1] > 0 ? Zb : V.mul(Zb, -1), o = R0["foot" + s].o, M = new Mesh(), N = 26, EXP = 2 / 3.0;
-    const rings = [[-.070, .016, -.066, -.022], [-.062, .034, -.07, .004], [-.038, .041, -.07, .028], [0, .045, -.07, .036], [.035, .047, -.07, .030], [.075, .050, -.07, .010],
-      [.115, .052, -.07, -.012], [.155, .050, -.07, -.026], [.19, .041, -.07, -.036], [.208, .022, -.066, -.046]];
     const W = z => { const t = sm((z - .095) / .05); return new Map([["foot" + s, 1 - t], ["toe" + s, t]].filter(x => x[1] > 0)); };
     const at = (z, x, y) => V.add(V.add(V.add(o, V.mul(Y, z)), V.mul(X, x)), V.mul(up, y));
     rings.forEach(([z, hx, yb, yt]) => { for (let j = 0; j < N; j++) { const th = (j + .5) / N * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
       M.add(at(z, Math.sign(cs) * Math.pow(Math.abs(cs), EXP) * hx, (yb + yt) / 2 + Math.sign(sn) * Math.pow(Math.abs(sn), EXP) * (yt - yb) / 2), [0, 1, 0], [0, 0], W(z)); } });
     const F = []; for (let r = 0; r < rings.length - 1; r++) for (let j = 0; j < N; j++) { const a = r * N + j, b = r * N + (j + 1) % N, c2 = a + N, d = b + N; F.push([a, b, c2], [b, d, c2]); }
     [0, rings.length - 1].forEach(r => { const z = rings[r][0], cI = M.add(at(z, 0, (rings[r][2] + rings[r][3]) / 2), [0, 1, 0], [0, 0], W(z)); for (let j = 0; j < N; j++) F.push([cI, r * N + j, r * N + (j + 1) % N]); });
-    const soleY = p => V.dot(V.sub(p, o), up) + .05, sp = split(M, F, soleY);
-    parts.push({ name: "shoe" + s, mat: "shoes", mesh: M, faces: sp.pos, rest: true, smooth: true });
-    parts.push({ name: "sole" + s, mat: "sole", mesh: M, faces: sp.neg, rest: true, smooth: true });
+    const zOf = p => V.dot(V.sub(p, o), Y), yOf = p => V.dot(V.sub(p, o), up), sp = split(M, F, p => yOf(p) + SH.sole(zOf(p)));
+    let upper = sp.pos; const opt = "shoe:" + kind;
+    /* détails : contrefort du talon, lacets (barrettes sur le cou-de-pied) */
+    const cut = (faces, fs) => { let inside = faces; const out = []; fs.forEach(f => { const r = split(M, inside, f); out.push(...r.neg); inside = r.pos; }); return [inside, out]; };
+    const topY = z => { for (let r = 0; r < rings.length - 1; r++) if (z <= rings[r + 1][0]) { const k = (z - rings[r][0]) / (rings[r + 1][0] - rings[r][0]); return rings[r][3] + (rings[r + 1][3] - rings[r][3]) * Math.max(0, k); } return rings[rings.length - 1][3]; };
+    if (SH.heel) { const [h, rest] = cut(upper, [p => SH.heel - zOf(p)]); upper = rest; parts.push({ name: "heel" + s, mat: "trim", mesh: M, faces: h, rest: true, smooth: true, opt }); }
+    { const lace = []; (SH.laces || []).forEach(z0 => { const [l, rest] = cut(upper, [p => zOf(p) - (z0 - .0045), p => z0 + .0045 - zOf(p), p => yOf(p) - (topY(zOf(p)) - .017)]); upper = rest; lace.push(...l); });
+      if (lace.length) parts.push({ name: "lace" + s, mat: "lace", mesh: M, faces: lace, rest: true, smooth: true, opt }); }
+    if (SH.strap) { const a = split(M, upper, p => zOf(p) - SH.strap[0]), b = split(M, a.pos, p => SH.strap[1] - zOf(p)); upper = a.neg.concat(b.neg); parts.push({ name: "strap" + s, mat: "trim", mesh: M, faces: b.pos, rest: true, smooth: true, opt }); }
+    parts.push({ name: "shoe" + s, mat: "shoes", mesh: M, faces: upper, rest: true, smooth: true, opt });
+    parts.push({ name: "sole" + s, mat: "sole", mesh: M, faces: sp.neg, rest: true, smooth: true, opt });
   }
 
   /* ---------- remise en pose + export ---------- */
@@ -221,7 +286,7 @@ function build(key) {
   const bIndex = {}; names.forEach((n, i) => bIndex[n] = i);
   const chunks = []; let off = 0;
   const push = arr => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength), pad = (4 - b.length % 4) % 4, o = off; chunks.push(b); if (pad) chunks.push(Buffer.alloc(pad)); off += b.length + pad; return o; };
-  const meta = { version: 3, bones: names, parts: [] }, done = new Map();
+  const meta = { version: 4, bones: names, zones, parts: [] }, done = new Map();
   for (const d of parts) {
     const M = d.mesh;
     if (!done.has(M)) { const rp = d.rest ? M.pos : M.pos.map((p, i) => repose(p, M.wts[i])); done.set(M, { rp, rn: d.rest ? null : M.nrm.map((n, i) => reposeN(n, M.wts[i])), weld: M.weld() }); }
@@ -242,6 +307,7 @@ function build(key) {
     });
     const p = { name: d.name, mat: d.mat, n, lo: lo.map(x => +x.toFixed(5)), hi: hi.map(x => +x.toFixed(5)), tris: idx.length / 3, pos: push(pos), nrm: push(nrm), uv: push(uv), ji: push(ji), jw: push(jw), idx: push(new Uint16Array(idx)) };
     if (d.opt) p.opt = d.opt; if (d.role) p.role = d.role;
+    if (d.zone) p.zone = push(new Uint16Array(vs.map(i => d.zone[i] || 0)));
     meta.parts.push(p);
   }
   fs.mkdirSync(OUT, { recursive: true });

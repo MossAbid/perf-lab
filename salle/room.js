@@ -12,7 +12,7 @@ export const STATIONS = {
   platform: { pos: [0, .04, 0], cam: { az: .62, pol: 1.2, r: 4.5, ty: 1.15 } },
   rig: { pos: [0, 0, -1.75], cam: { az: .78, pol: 1.32, r: 5.0, ty: 1.65 } },
   mat: { pos: [2.3, .025, .1], cam: { az: 1.15, pol: 1.0, r: 3.9, ty: .3 } },
-  bowl: { pos: [-2.2, 0, -.6], cam: { az: -.25, pol: .95, r: 1.35, ty: 1.0 } },
+  bowl: { pos: [-2.2, 0, -.6], cam: { az: -.25, pol: 1.02, r: 1.5, ty: .84 } },
   board: { pos: [-1.9, 0, -3.5], cam: { az: .12, pol: 1.38, r: 2.6, ty: 1.55 } }
 };
 export const ROOM = { x0: -5, x1: 5.5, z0: -3.6, z1: 4.5, h: 4.2 };
@@ -125,8 +125,28 @@ export function createRoom(maps, plates, opts) {
   /* ----- tapis ----- */
   b.place(2.3, 0, .1).add(M.matBlue, rbox(.78, .025, 2.15, .01), 0, .0125, 0);
 
-  /* ----- socle du bol ----- */
-  b.place(-2.2, 0, -.6).add(M.concrete, rbox(.56, .9, .56, .012), 0, .45, 0);
+  /* ----- socle du bol : une plyo box en contreplaqué de bouleau (75 cm), un disque de caoutchouc sous le bol ----- */
+  {
+    const r = rngLite(77), grain = (g, w, h, n) => { for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, len = 60 + r() * 300; g.strokeStyle = `rgba(${r() > .5 ? "112,78,38" : "255,242,214"},${.04 + r() * .09})`; g.lineWidth = .6 + r() * 1.6;
+      g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + r() * 8 - 4, y + len * .3, x + r() * 8 - 4, y + len * .6, x + r() * 6 - 3, y + len); g.stroke(); } };
+    const plyT = colorTex(canvas(512, 512, (g, w, h) => { g.fillStyle = "#c2a26e"; g.fillRect(0, 0, w, h); grain(g, w, h, 900); }));
+    /* habillage d'un côté : chants des panneaux assemblés en queues droites, poignée découpée, hauteur au pochoir */
+    const sideT = colorTex(canvas(512, 640, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const edge = (x, y, ww, hh) => { g.fillStyle = "#b08d5c"; g.fillRect(x, y, ww, hh); g.fillStyle = "rgba(70,44,18,.5)"; for (let k = 1; k < 5; k++) g.fillRect(x + ww * k / 5 - .75, y, 1.5, hh); g.strokeStyle = "rgba(50,30,10,.55)"; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); };
+      for (let k = 0; k < 8; k += 2) { edge(0, k * h / 8, 15, h / 8); edge(w - 15, (k + 1) * h / 8, 15, h / 8); }
+      const hx = w / 2 - 78, hy = 118, grd = g.createLinearGradient(0, hy, 0, hy + 50); grd.addColorStop(0, "#0d0b09"); grd.addColorStop(1, "#3a2c1c");
+      g.fillStyle = grd; g.beginPath(); g.roundRect(hx, hy, 156, 50, 25); g.fill(); g.strokeStyle = "rgba(255,240,210,.5)"; g.lineWidth = 3; g.beginPath(); g.roundRect(hx - 2, hy - 2, 160, 54, 27); g.stroke();
+      g.fillStyle = "rgba(28,24,20,.86)"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "700 150px " + FONT; g.fillText("75", w / 2, 400);
+      g.font = "700 30px " + FONT; try { g.letterSpacing = "8px"; } catch (e) { } g.fillText("MOSS LAB", w / 2 + 4, 452);
+      g.fillStyle = "rgba(28,24,20,.18)"; for (let i = 0; i < 900; i++) g.clearRect(r() * w, 250 + r() * 220, 2, 2);   // pochoir usé
+    }));
+    const ply = new T.MeshPhysicalMaterial({ map: plyT, roughness: .62, clearcoat: .25, clearcoatRoughness: .5 }), side = std({ map: sideT, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2 });
+    disposables.push(ply, plyT, sideT);
+    b.place(-2.2, 0, -.6, .22).add(ply, rbox(.5, .75, .6, .006), 0, .375, 0).add(M.rubber, cyl(.2, .012, 48), 0, .756, 0);
+    nb.place(-2.2, 0, -.6, .22).add(side, new T.PlaneGeometry(.5, .75), 0, .375, .3012).add(side, new T.PlaneGeometry(.5, .75), 0, .375, -.3012, 0, Math.PI)
+      .add(side, new T.PlaneGeometry(.6, .75), .2512, .375, 0, 0, Math.PI / 2).add(side, new T.PlaneGeometry(.6, .75), -.2512, .375, 0, 0, -Math.PI / 2);
+  }
 
   /* ----- rack à squat, J-hooks, barre en attente ----- */
   b.place(-4.05, 0, -2.5, Math.PI / 2);

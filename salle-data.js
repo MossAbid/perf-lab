@@ -168,7 +168,9 @@
   const LOOK = {
     skin: ["#f1d3bc", "#e2b596", "#c99572", "#a8714f", "#7e4e33", "#553522"],
     hair: ["#1f1a17", "#4a3020", "#8a5a35", "#c9a06a", "#9a9a96"],
-    cloth: ["#2b3138", "#16181b", "#f2f0ea", "#b8382c", "#2f5d8c", "#3e6b4f", "#c9962e", "#6b3fa0"],
+    cloth: ["#2b3138", "#16181b", "#f2f0ea", "#b8382c", "#2f5d8c", "#3e6b4f", "#c9962e", "#6b3fa0", "#b9a58a", "#4d5340", "#8c4a32", "#2f3e56", "#6f7378"],
+    sole: ["#edeae2", "#16181b", "#b98a55"],
+    top: ["tee", "tank", "long", "crop", "none"], bottom: ["short", "court", "cuissard", "legging"], sockH: ["none", "low", "crew", "high"], shoeType: ["train", "lift", "run"],
     hairStyle: ["court", "degrade", "ras", "chignon", "chignons", "long"], beard: ["non", "courte", "pleine"],
     sex: ["m", "f"], render: ["cel", "mixte"]
   };
@@ -200,21 +202,67 @@
     { id: "bande", name: "Bande poitrine", won: true }, { id: "norep", name: "No rep", won: true },
     { id: "cycle1", name: "Tee du cycle 1", won: false, cond: "boucle le cycle 1" }
   ];
+  /* Vestiaire (10/12) : chaque pièce pose une ou plusieurs clés du look (`set`) ou bascule un accessoire (`tog`).
+     `colors` : les clés de couleur réglables une fois la pièce portée. `sex` : pièce propre à un gabarit.
+     Déblocages simulés comme pour le sac (`won`). Noms et collections originaux, aucune marque réelle. */
+  const WARDROBE = {
+    cats: [["haut", "Hauts"], ["bas", "Bas"], ["chaussettes", "Chaussettes"], ["chaussures", "Chaussures"], ["accessoires", "Accessoires"]],
+    items: [
+      { id: "tee-essentiel", cat: "haut", name: "Tee Essentiel", line: "Essentiels", note: "Coupe droite, uni", set: { top: "tee", teePrint: "uni" }, colors: ["tee", "trim"], won: true },
+      { id: "tee-club", cat: "haut", name: "Tee Club", line: "Moss Lab Club", note: "Logo poitrine, grand logo dos", set: { top: "tee", teePrint: "mosslab" }, colors: ["tee", "trim"], won: true },
+      { id: "tee-perflab", cat: "haut", name: "Tee Perf Lab", line: "Perf Lab", note: "Lettrage poitrine", set: { top: "tee", teePrint: "perflab" }, colors: ["tee", "trim"], won: true },
+      { id: "tee-bande", cat: "haut", name: "Tee Bande", line: "Moss Lab Club", note: "Bande contrastée", set: { top: "tee", teePrint: "bande" }, colors: ["tee", "trim"], won: true },
+      { id: "tee-norep", cat: "haut", name: "Tee No Rep", line: "Box", note: "Cadre poitrine", set: { top: "tee", teePrint: "norep" }, colors: ["tee", "trim"], won: true },
+      { id: "tank-essentiel", cat: "haut", name: "Débardeur Essentiel", line: "Essentiels", note: "Emmanchures dégagées", set: { top: "tank", teePrint: "uni" }, colors: ["tee", "trim"], won: true },
+      { id: "tank-club", cat: "haut", name: "Débardeur Club", line: "Moss Lab Club", note: "Grand logo dos", set: { top: "tank", teePrint: "mosslab" }, colors: ["tee", "trim"], won: true },
+      { id: "long-essentiel", cat: "haut", name: "Manches longues", line: "Essentiels", note: "Près du corps", set: { top: "long", teePrint: "uni" }, colors: ["tee", "trim"], won: true },
+      { id: "long-club", cat: "haut", name: "Manches longues Club", line: "Moss Lab Club", note: "Logo poitrine et dos", set: { top: "long", teePrint: "mosslab" }, colors: ["tee", "trim"], won: true },
+      { id: "brassiere", cat: "haut", name: "Brassière", line: "Essentiels", note: "Maintien, bande contrastée", set: { top: "crop", teePrint: "uni" }, colors: ["tee", "trim"], sex: "f", won: true },
+      { id: "torse-nu", cat: "haut", name: "Torse nu", line: "Jour de chaleur", note: "Sans haut", set: { top: "none" }, colors: [], sex: "m", won: true },
+      { id: "tee-cycle1", cat: "haut", name: "Tee du cycle 1", line: "Trophées", note: "Édition finisher", set: { top: "tee", teePrint: "cycle1" }, colors: ["tee", "trim"], won: false, cond: "boucle le cycle 1" },
+      { id: "short", cat: "bas", name: "Short d'entraînement", line: "Essentiels", note: "Mi-cuisse, évasé", set: { bottom: "short" }, colors: ["shorts", "trim"], won: true },
+      { id: "court", cat: "bas", name: "Short court", line: "Essentiels", note: "Haut de cuisse", set: { bottom: "court" }, colors: ["shorts", "trim"], won: true },
+      { id: "cuissard", cat: "bas", name: "Cuissard", line: "Compression", note: "Près du corps, au-dessus du genou", set: { bottom: "cuissard" }, colors: ["shorts", "trim"], won: true },
+      { id: "legging", cat: "bas", name: "Legging", line: "Compression", note: "Jusqu'à la cheville", set: { bottom: "legging" }, colors: ["shorts", "trim"], won: true },
+      { id: "sock-none", cat: "chaussettes", name: "Invisibles", line: "Essentiels", note: "Cachées dans la chaussure", set: { sockH: "none" }, colors: [], won: true },
+      { id: "sock-low", cat: "chaussettes", name: "Basses", line: "Essentiels", note: "À la cheville", set: { sockH: "low" }, colors: ["socks"], won: true },
+      { id: "sock-crew", cat: "chaussettes", name: "Mi-mollet rayées", line: "Moss Lab Club", note: "Deux rayures", set: { sockH: "crew" }, colors: ["socks", "trim"], won: true },
+      { id: "sock-high", cat: "chaussettes", name: "Hautes rayées", line: "Box", note: "Sous le genou, pour la corde et le soulevé", set: { sockH: "high" }, colors: ["socks", "trim"], won: true },
+      { id: "shoe-train", cat: "chaussures", name: "Training", line: "Essentiels", note: "Polyvalente, semelle plate", set: { shoeType: "train" }, colors: ["shoe", "sole"], won: true },
+      { id: "shoe-lift", cat: "chaussures", name: "Haltéro", line: "Plateau", note: "Talon compensé, sangle", set: { shoeType: "lift" }, colors: ["shoe", "sole", "trim"], won: true },
+      { id: "shoe-run", cat: "chaussures", name: "Course", line: "Engine", note: "Semelle épaisse", set: { shoeType: "run" }, colors: ["shoe", "sole", "trim"], won: true },
+      { id: "acc-cap", cat: "accessoires", name: "Casquette", line: "Moss Lab Club", note: "Visière courbe", tog: "cap", colors: ["capColor"], won: true },
+      { id: "acc-band", cat: "accessoires", name: "Bandeau", line: "Essentiels", note: "Se retire sous la casquette", tog: "band", colors: ["trim"], won: true },
+      { id: "acc-wraps", cat: "accessoires", name: "Bandes de poignet", line: "Plateau", note: "Pour les charges au-dessus de la tête", tog: "wraps", colors: ["gear", "trim"], won: true },
+      { id: "acc-belt", cat: "accessoires", name: "Ceinture d'haltéro", line: "Plateau", note: "Pour les barres lourdes", tog: "belt", colors: ["gear"], won: true },
+      { id: "acc-knee", cat: "accessoires", name: "Genouillères", line: "Plateau", note: "Néoprène", tog: "sleeves", colors: ["gear"], won: true }
+    ],
+    /* tenues toutes faites : un point de départ, tout reste modifiable */
+    presets: [
+      { id: "noir", name: "Noir total", look: { top: "tee", teePrint: "mosslab", tee: "#16181b", trim: "#f2f0ea", bottom: "short", shorts: "#16181b", sockH: "low", socks: "#16181b", shoeType: "train", shoe: "#16181b", sole: "#16181b", cap: false, band: false } },
+      { id: "sable", name: "Sable", look: { top: "tee", teePrint: "uni", tee: "#b9a58a", trim: "#8c4a32", bottom: "short", shorts: "#4d5340", sockH: "crew", socks: "#f2f0ea", shoeType: "train", shoe: "#f2f0ea", sole: "#b98a55", cap: true, capColor: "#4d5340" } },
+      { id: "plateau", name: "Jour de max", look: { top: "tank", teePrint: "mosslab", tee: "#2b3138", trim: "#b8382c", bottom: "cuissard", shorts: "#16181b", sockH: "high", socks: "#f2f0ea", shoeType: "lift", shoe: "#b8382c", sole: "#16181b", belt: true, sleeves: true, wraps: true, gear: "#16181b", cap: false } },
+      { id: "engine", name: "Engine", look: { top: "long", teePrint: "uni", tee: "#2f3e56", trim: "#c9962e", bottom: "court", shorts: "#16181b", sockH: "low", socks: "#f2f0ea", shoeType: "run", shoe: "#c9962e", sole: "#edeae2", band: true, cap: false, belt: false, sleeves: false, wraps: false } }
+    ]
+  };
+  const wearing = (look, it) => it.tog ? !!look[it.tog] : Object.keys(it.set).every(k => look[k] === it.set[k]);
   const bagList = (v, cat, max) => { const out = []; if (Array.isArray(v)) v.forEach(x => { const d = cat.find(c => c.id === x); if (d && d.won && !out.includes(x) && out.length < max) out.push(x); }); return out; };
   const DEFAULT_LOOK = { sex: "m", render: "cel", skin: "#e2b596", hair: "#1f1a17", hairStyle: "court", beard: "non", build: .5, muscle: .5, waist: .5,
-    tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false,
+    tee: "#2b3138", shorts: "#16181b", shoe: "#b8382c", band: false, belt: false, sleeves: false, cap: false, wraps: false,
+    top: "tee", bottom: "short", sockH: "low", shoeType: "train", sole: "#edeae2", gear: "#16181b", capColor: "#16181b",
     teePrint: "mosslab", socks: "#f2f0ea", trim: "#b8382c", bagColor: "#9a7b4f", patches: ["jour1", "base", "norep"], items: ["maniques", "magnesie", "gourde"] };
   function normLook(l) {
     const o = { ...DEFAULT_LOOK, patches: DEFAULT_LOOK.patches.slice(), items: DEFAULT_LOOK.items.slice() }; if (!l || typeof l !== "object") return o;
     const pick = (k, list) => { if (list.includes(String(l[k]).toLowerCase())) o[k] = String(l[k]).toLowerCase(); };
     pick("skin", LOOK.skin); pick("hair", LOOK.hair); pick("hairStyle", LOOK.hairStyle); pick("beard", LOOK.beard); pick("sex", LOOK.sex); pick("render", LOOK.render);
-    ["tee", "shorts", "shoe", "socks"].forEach(k => pick(k, LOOK.cloth));
+    ["tee", "shorts", "shoe", "socks", "gear", "capColor"].forEach(k => pick(k, LOOK.cloth)); pick("sole", LOOK.sole);
+    ["top", "bottom", "sockH", "shoeType"].forEach(k => pick(k, LOOK[k])); if (o.top === "crop" && o.sex !== "f") o.top = "tee";
     o.trim = o.shoe; pick("trim", LOOK.cloth);   // sans liseré choisi, il suit les chaussures (looks d'avant le 10/12)
     pick("bagColor", BAG.colors); pick("teePrint", TEES.filter(t => t.won).map(t => t.id));
     if (Array.isArray(l.patches)) o.patches = bagList(l.patches, BAG.patches, BAG.slots);
     if (Array.isArray(l.items)) o.items = bagList(l.items, BAG.items, BAG.items.length);
     ["build", "muscle", "waist"].forEach(k => { const n = +l[k]; if (isFinite(n)) o[k] = Math.max(0, Math.min(1, Math.round(n * 100) / 100)); });
-    ["band", "belt", "sleeves"].forEach(k => { if (typeof l[k] === "boolean") o[k] = l[k]; });
+    ["band", "belt", "sleeves", "cap", "wraps"].forEach(k => { if (typeof l[k] === "boolean") o[k] = l[k]; });
     return o;
   }
 
@@ -282,7 +330,7 @@
   }
 
   const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
-    LOOK, BAG, TEES, DEFAULT_LOOK, normLook, lookOf, setAvatar,
+    LOOK, BAG, TEES, WARDROBE, wearing, DEFAULT_LOOK, normLook, lookOf, setAvatar,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLSalle = API;

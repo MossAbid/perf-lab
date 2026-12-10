@@ -316,8 +316,8 @@ export const MOTIONS = {
     const b = Math.sin(Math.PI * 2 * t), P = hipFrom(STAND.sig, STAND.tau), phi = .0;
     P[0] = .008 * Math.sin(Math.PI * 2 * t + 1);
     const S = shoulderYZ(P, phi, 0, 0);
-    return { P, phi, headBend: .02 + .02 * b, shrug: .06 + .06 * b, hands: pair(B.sh + .07, S[1] - .598, S[2] + .035), handMode: "free",
-      handX: [[.25, 0, .97], [-.25, 0, .97]], fingers: .34, armPole: pair(.2, 0, -1), ...planted(.115, .2) };
+    return { P, phi, headBend: .02 + .02 * b, shrug: .06 + .06 * b, hands: pair(B.sh + .085, S[1] - .592, S[2] + .03), handMode: "free",
+      handX: [[.12, 0, .99], [-.12, 0, .99]], fingers: .34, armPole: pair(-.12, 0, -1), ...planted(.115, .2) };
   }
 };
 
