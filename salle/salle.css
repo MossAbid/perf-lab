@@ -147,3 +147,31 @@
 .sl-loading a{color:var(--ink); font-size:var(--fs-sm)}
 .salle [hidden]{display:none !important}
 @media (prefers-reduced-motion: reduce){ .salle *{transition:none !important; animation:none !important} }
+
+/* ---------- bibliothèque de mouvements (onglet Mouvements) : recherche, filtres, résultats ---------- */
+.sl-libmode .sl-sheet{max-height:58%}
+.sl-search{display:flex; align-items:center; gap:var(--sp-2); min-height:48px; padding:0 var(--sp-3); border-radius:var(--r-ctl); border:1px solid var(--line-strong); background:var(--sl-well)}
+.sl-search:focus-within{border-color:var(--ink)}
+.sl-search svg{width:18px; height:18px; flex:none; color:var(--muted)}
+.sl-search input{flex:1; min-width:0; height:46px; border:0; background:transparent; color:var(--ink); font:inherit; font-size:var(--fs-input); outline:0; -webkit-appearance:none; appearance:none}
+.sl-search input::placeholder{color:var(--muted)}
+.sl-search input::-webkit-search-cancel-button{display:none}
+.sl-qx{width:32px; height:32px; flex:none; display:grid; place-items:center; border:0; border-radius:var(--r-pill); background:transparent}
+.sl-lib .sl-search + .sl-row{margin-top:var(--sp-3)}
+.sl-libhead{margin-top:var(--sp-3)}
+.sl-list{margin-top:var(--sp-2); display:grid; gap:var(--sp-2)}
+.sl-lsec{margin:var(--sp-2) 0 0; font-size:var(--fs-2xs); letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+.sl-mv{display:flex; gap:var(--sp-2); align-items:stretch}
+.sl-mvb{flex:1; min-width:0; min-height:52px; display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-3); border-radius:var(--r-ctl); border:1px solid var(--line-strong); background:transparent; text-align:left}
+.sl-mvb[aria-pressed="true"]{border-color:var(--ink); background:var(--sl-well)}
+.sl-mvb[aria-disabled="true"]{border-style:dashed; color:var(--muted)}
+.sl-mvt{flex:1; min-width:0; display:grid}
+.sl-mvt b{font-size:var(--fs-sm); font-weight:var(--fw-medium); line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.sl-mvt small{font-size:var(--fs-2xs); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.sl-3d{flex:none; padding:var(--sp-0) var(--sp-2); border-radius:var(--r-chip); background:var(--ink); color:var(--bg); font-size:var(--fs-2xs); font-weight:var(--fw-medium); letter-spacing:.04em}
+.sl-fiche{flex:none; display:grid; place-items:center; padding:0 var(--sp-3); border-radius:var(--r-ctl); border:1px solid var(--line-strong); color:var(--ink); text-decoration:none; font-size:var(--fs-xs)}
+@media (max-width:899px){
+  .sl-searching .sl-sheet{top:calc(var(--safe-t) + var(--sp-2)); bottom:auto; max-height:calc(var(--sl-vvh,100dvh) - var(--safe-t) - var(--sp-4)); border-radius:var(--r-panel); border-bottom:1px solid var(--line); transition:none; z-index:6}
+  .sl-searching .sl-grab, .sl-searching .sl-seg, .sl-searching .sl-lib .sl-row{display:none}
+  .sl-searching .sl-pane{padding-top:0}
+}

@@ -23,6 +23,7 @@ import { createSac, patchURL, fontsReady } from "./sac.js";
 import { flatURL, flatsReady } from "./flat.js";
 import { MOTIONS, MOTION_INFO, solve, lerp, smooth, seg, BODY } from "./kin.js";
 import { createAudio } from "./audio.js";
+import * as BIB from "./biblio.js";
 
 const D = window.PLSalle;
 const UI_KEY = "perflab.salle.ui";   // réglages de l'appareil (hors profils, jamais exporté)
@@ -36,7 +37,8 @@ const ICON = {
   board: '<rect x="3" y="4" width="18" height="13" rx="1"/><path d="M8 21l4-4 4 4M7 9h7M7 12.5h10"/>',
   s0: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>', s1: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
   s2: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>'
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
@@ -87,10 +89,12 @@ async function run(root, ctx, h) {
       <label class="sl-switch"><input type="checkbox" data-el="ovr"><span>Garder la séance prévue</span></label>
       <button class="sl-ghost" data-act="quality"></button>
     </section>
-    <section class="sl-pane" data-p="seance" hidden>
-      <div class="sl-row" role="radiogroup" aria-label="Séance" data-el="progs"></div>
-      <div class="sl-row" aria-label="Mouvements" data-el="exs"></div>
-      <p class="sl-note" data-el="snote"></p>
+    <section class="sl-pane sl-lib" data-p="seance" hidden>
+      <div class="sl-search">${svg("search")}<input type="search" data-el="q" placeholder="Dos sans barre, T2B, remplacer les tractions…" aria-label="Chercher un mouvement" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button class="sl-qx" data-act="qclear" aria-label="Effacer la recherche" hidden>${svg("x")}</button></div>
+      <div class="sl-row" aria-label="Filtrer par zone" data-el="fz"></div>
+      <div class="sl-row" aria-label="Filtrer par matériel" data-el="fe"></div>
+      <p class="sl-note sl-libhead" data-el="snote" aria-live="polite"></p>
+      <div class="sl-list" aria-label="Mouvements" data-el="exs"></div>
     </section>
     <section class="sl-pane sl-av" data-p="avatar" hidden>
       <div class="sl-seg" role="tablist" aria-label="Personnalisation">
@@ -131,7 +135,13 @@ async function run(root, ctx, h) {
   const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : AV ? "avatar" : ctx.pane || "recup", board: false, restUntil: 0 };
   /* la séance du jour d'abord, sinon le dernier exemple regardé */
   let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
+  /* bibliothèque de mouvements : un mouvement choisi devient une démo sans consigne (nom seul, barre à 40 kg) */
+  const LIBSRC = { id: "lib", name: "Bibliothèque", lib: true, sessions: [] }, fiches = new Set(ctx.fiches || []);
+  const libEx = m => ({ id: m.id, name: m.name, sets: 1, reps: "", kg: null, rpe: 8, motion: m.motion, fixed: true, lift: m.id });
+  const libPick = m => { const s = { id: "lib", name: "Bibliothèque", ex: [libEx(m)] }; LIBSRC.sessions = [s]; return s; };
+  const lib = { q: "", zone: null, equip: null, only3d: false };
   if (BLK) { src = sources[0]; ses = src.sessions[0]; ex = ses.ex[0]; }
+  else if (!AV && !sources.some(s => s.cycle) && ui.src === "lib" && BIB.get(ui.ex) && BIB.get(ui.ex).motion) { src = LIBSRC; ses = libPick(BIB.get(ui.ex)); ex = ses.ex[0]; }
   const zone = () => D.adj(state.ready, state.override);
   /* démo : barre chargée à la série de travail (la plus lourde), sans l'afficher */
   const demo = { kg: BLK && ex.series ? Math.max(0, ...ex.series.map(x => x.kg || 0)) || null : null };
@@ -202,7 +212,7 @@ async function run(root, ctx, h) {
   }
   function refreshBoard() {
     const z = zone(), d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-    if (src.cycle || BLK || AV) { room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: "Perf Lab", lines: [], foot: "" }); return; }   // jamais la séance de la Programmation au tableau
+    if (src.cycle || src.lib || BLK || AV) { room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: "Perf Lab", lines: [], foot: "" }); return; }   // jamais la séance de la Programmation au tableau
     const lines = ses.board ? ses.board.map(l => { const e = l.ex && ses.ex.find(x => x.id === l.ex); return { t: l.t, s: l.s, done: false, cur: e ? e === ex : false }; })
       : ses.ex.map(e => { const kg = D.loadFor(e, z), n = D.setsFor(e, z); return { t: e.name, s: n + " × " + e.reps + (kg ? " · " + fmt(kg) + " kg" : ""), done: false, cur: e === ex }; });
     room.setBoard({ title: d.charAt(0).toUpperCase() + d.slice(1), sub: src.name + (ses.name && ses.name !== src.name ? " · " + ses.name : "") + (ses.week ? " · semaine " + ses.week : ""), lines,
@@ -317,7 +327,7 @@ async function run(root, ctx, h) {
   function resize() {
     const w = root.clientWidth || window.innerWidth, h = root.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
     distMul = w / h < .75 ? 1.5 : w / h < 1.1 ? 1.2 : 1;
-    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (sheet.classList.contains("min") ? .03 : BLK ? .07 : AV ? .25 : .15)), w, h);
+    if (w >= 900) camera.setViewOffset(w, h, Math.round(w * .13), 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (sheet.classList.contains("min") ? .03 : BLK ? .07 : AV ? .25 : state.pane === "seance" ? .22 : .15)), w, h);
     camera.updateProjectionMatrix();
   }
   on(window, "resize", resize); resize();
@@ -404,16 +414,49 @@ async function run(root, ctx, h) {
   function renderSession() {
     if (BLK) { renderBlock(); return; }
     if (AV) { renderAvatar(); return; }
-    const z = zone();
-    el("progs").innerHTML = sources.map(s => `<button class="sl-chip${s.demo ? " demo" : ""}" role="radio" data-src="${esc(s.id)}" aria-checked="${s === src}">${esc(s.name)}</button>`).join("");
-    el("exs").innerHTML = ses.ex.map(e => { const kg = D.loadFor(e, z);
-      return `<button class="sl-pill" data-ex="${esc(e.id)}" aria-pressed="${e === ex}"><b>${esc(e.name)}</b>${e.fixed ? "" : `<small>${kg ? fmt(kg) + " kg" : e.plate ? "Disque" : "Poids du corps"}</small>`}</button>`; }).join("");
-    el("snote").textContent = src.cycle ? "Les mouvements de ta séance du jour, en démo. La séance elle-même se lit et se coche dans « Ta semaine »."
-      : "Exemple pour essayer la salle. Le thermostat règle la lumière, les disques et le tempo." + (ex.motion === "idle" ? " Ce mouvement n'a pas encore d'animation 3D." : "");
+    renderLib();
   }
-  function pick(s) { src = s; ses = s.sessions[0]; selectExercise(ses.ex[0], true); }
-  on(el("progs"), "click", e => { const b = e.target.closest("[data-src]"); if (!b) return; sfx.unlock(); sfx.click(); pick(sources.find(s => s.id === b.dataset.src)); });
-  on(el("exs"), "click", e => { const b = e.target.closest("[data-ex]"); if (!b) return; sfx.unlock(); sfx.click(); selectExercise(ses.ex.find(x => x.id === b.dataset.ex), true); });
+  /* ---------- bibliothèque : recherche, filtres, résultats ---------- */
+  const mvRow = (id, name, sub, has3d, cur, attr, fiche) => `<div class="sl-mv"><button class="sl-mvb" ${attr}="${esc(id)}" aria-pressed="${cur}"${has3d || fiche ? "" : ' aria-disabled="true"'}>
+      <span class="sl-mvt"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${has3d ? '<span class="sl-3d">3D</span>' : ""}</button>${fiche ? `<a class="sl-fiche" href="#/cf/m/${encodeURIComponent(id)}" aria-label="Fiche de ${esc(name)}">Fiche</a>` : ""}</div>`;
+  function renderLib() {
+    const chip = (k, v, label) => `<button class="sl-chip" data-f="${k}" data-val="${v}" aria-pressed="${k === "only3d" ? lib.only3d : lib[k] === v}">${esc(label)}</button>`;
+    el("fz").innerHTML = chip("only3d", "1", "En 3D") + Object.keys(BIB.ZONES).map(z => chip("zone", z, BIB.ZONES[z])).join("");
+    el("fe").innerHTML = BIB.EQUIP_CHIPS.map(e => chip("equip", e, BIB.EQUIP[e])).join("");
+    act("qclear").hidden = !lib.q;
+    const r = BIB.search(lib.q, lib), plainView = !lib.q.trim() && !lib.zone && !lib.equip && !lib.only3d, day = sources.find(s => s.cycle);
+    let html = "";
+    if (plainView && day) html += `<p class="sl-lsec">Ta séance du jour · à cocher dans « Ta semaine »</p>` + day.sessions[0].ex.map(e => mvRow(e.id, e.name, "", e.motion !== "idle", e === ex, "data-ex", false)).join("") + `<p class="sl-lsec">Tous les mouvements</p>`;
+    html += r.items.map(({ m, why }) => mvRow(m.id, m.name, (why ? why.charAt(0).toUpperCase() + why.slice(1) + " · " : "") + BIB.describe(m), !!m.motion, src.lib && ex.id === m.id, "data-mv", fiches.has(m.id))).join("");
+    el("exs").innerHTML = html;
+    const n = r.items.length, n3 = r.items.filter(x => x.m.motion).length;
+    el("snote").textContent = r.empty ? "Aucun mouvement trouvé. Essaie une zone, un matériel ou un nom : « dos », « haltères », « squat »."
+      : r.of ? "À la place de « " + r.of.name + " » :"
+      : r.loose ? "Aucun mouvement ne répond à tout. Les plus proches :"
+      : n + " mouvement" + (n > 1 ? "s" : "") + " · " + n3 + " en 3D";
+  }
+  function playMove(m) {
+    if (!m.motion) { if (fiches.has(m.id)) location.hash = "#/cf/m/" + encodeURIComponent(m.id); else toast("Pas encore d'animation 3D pour ce mouvement."); return; }
+    src = LIBSRC; ses = libPick(m); selectExercise(ses.ex[0], true);
+    const part = BIB.PARTIAL[m.id]; if (part) toast("L'animation montre la première partie du mouvement (" + part + ").");
+  }
+  { const q = el("q"); let leaveT = null; bag.push(() => clearTimeout(leaveT));
+    /* téléphone : pendant la saisie, le panneau monte en haut de l'écran pour que les résultats restent au-dessus du clavier */
+    const vv = window.visualViewport, fit = () => { root.style.setProperty("--sl-vvh", Math.round(vv ? vv.height : window.innerHeight) + "px"); if (root.classList.contains("sl-searching")) window.scrollTo(0, 0); };
+    const searching = v => { clearTimeout(leaveT); if (v && sheet.classList.contains("min")) setMin(false); root.classList.toggle("sl-searching", v); if (v) { fit(); sheet.scrollTop = 0; } };
+    if (vv) { on(vv, "resize", fit); on(vv, "scroll", fit); }
+    on(q, "focus", () => searching(true));
+    on(q, "blur", () => { leaveT = setTimeout(() => searching(false), 250); });   // le toucher d'un résultat doit arriver avant que le panneau ne redescende
+    on(q, "input", () => { lib.q = q.value; renderLib(); });
+    on(q, "keydown", e => { if (e.key === "Enter") q.blur(); });
+    on(act("qclear"), "click", () => { q.value = lib.q = ""; renderLib(); q.focus(); });
+    const toggle = e => { const b = e.target.closest("[data-f]"); if (!b) return; sfx.unlock(); sfx.click(); const k = b.dataset.f;
+      if (k === "only3d") lib.only3d = !lib.only3d; else lib[k] = lib[k] === b.dataset.val ? null : b.dataset.val; renderLib(); };
+    on(el("fz"), "click", toggle); on(el("fe"), "click", toggle);
+    on(el("exs"), "click", e => { const b = e.target.closest("[data-ex],[data-mv]"); if (!b) return; sfx.unlock(); sfx.click(); q.blur(); searching(false);
+      if (b.dataset.mv) { playMove(BIB.get(b.dataset.mv)); return; }
+      const day = sources.find(s => s.cycle); src = day; ses = day.sessions[0]; selectExercise(ses.ex.find(x => x.id === b.dataset.ex), true); });
+  }
 
   /* ---------- démo : l'athlète montre le mouvement ; choix de la charge sur la barre ---------- */
   const PARTIAL = { snatch: "tirage d'arraché", clean: "tirage d'épaulé", clean_and_jerk: "tirage d'épaulé", power_snatch: "tirage d'arraché", power_clean: "tirage d'épaulé" };
@@ -573,6 +616,7 @@ async function run(root, ctx, h) {
     state.pane = p; state.board = false; act("board").setAttribute("aria-pressed", "false");
     root.querySelectorAll(".sl-pane").forEach(s => { s.hidden = s.dataset.p !== p; });
     root.querySelectorAll(".sl-seg [data-pane]").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === p));
+    root.classList.toggle("sl-libmode", p === "seance"); sheet.scrollTop = 0; resize();
     renderHUD(); goalTo(viewStation());
   }
   root.querySelectorAll(".sl-seg [data-pane]").forEach(b => on(b, "click", () => { sfx.unlock(); sfx.click(); showPane(b.dataset.pane); }));
@@ -604,5 +648,5 @@ async function run(root, ctx, h) {
 
   h.debug = { get fps() { return perf.fps; }, get quality() { return quality; }, info: () => renderer.info, state, setReady, skipIntro, goal, showPane, setQuality,
     select: id => { for (const so of sources) for (const se of so.sessions) { const e = se.ex.find(x => x.id === id); if (e) { src = so; ses = se; selectExercise(e, true); return true; } } return false; },
-    setMin, freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, demo, sac, avState, get look() { return look; }, get athlete() { return athlete; } };
+    setMin, lib, renderLib, playMove: id => playMove(BIB.get(id)), freeze: t => { frozen = t; }, snap: () => { snap = true; }, cam, camera, demo, sac, avState, get look() { return look; }, get athlete() { return athlete; } };
 }

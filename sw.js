@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v43";
+const CACHE = "perflab-v44";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -20,6 +20,7 @@ const SHELL = [
   "./salle/salle.css",
   "./salle/salle.js",
   "./salle/kin.js",
+  "./salle/biblio.js",
   "./salle/athlete.js",
   "./salle/athlete3.js",
   "./salle/sac.js",

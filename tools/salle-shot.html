@@ -14,6 +14,8 @@ const ctx = { profile: "moss", avatar: q.get("av") === "1", records: q.get("rec"
 const m = await import("../salle/salle.js"), t0 = performance.now(), h = m.mount(document.getElementById("salle"), ctx);
 await h.ready; const d = h.debug; d.skipIntro();
 if (q.get("ex")) d.select(q.get("ex")); if (q.get("pane")) d.showPane(q.get("pane"));
+if (q.get("mv")) d.playMove(q.get("mv")); if (q.get("find")) { const i = document.querySelector('[data-el="q"]'); i.value = q.get("find"); i.dispatchEvent(new Event("input", { bubbles: true })); }   // bibliothèque : mv=pull_up&find=dos sans barre&searching=1
+if (q.get("searching") === "1") { const r = document.getElementById("salle"); r.classList.add("sl-searching"); r.style.setProperty("--sl-vvh", n("vvh", 500) + "px"); }
 if (q.has("t")) d.freeze(n("t", 0));
 if (q.get("avtab")) { document.querySelector('[data-avtab="' + q.get("avtab") + '"]').click(); if (q.get("zoom") === "1") document.querySelector("[data-zoom]").click(); }
 if (q.get("cat")) document.querySelector('[data-cat="' + q.get("cat") + '"]').click(); if (q.get("piece")) q.get("piece").split(",").forEach(x => document.querySelector('[data-piece="' + x + '"]').click()); if (q.get("min") === "1") d.setMin(true);

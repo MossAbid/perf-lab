@@ -167,7 +167,7 @@ let salleHandle=null;
 /* version du module de la Salle dans son URL : un navigateur qui garde un ancien salle.js en cache HTTP
    (vu sur iPhone le 15/11, copie servie sans service worker) charge forcément le nouveau.
    À changer à chaque modification de salle/salle.js (le service worker retrouve la copie hors ligne sans la requête). */
-const SALLE_V = "43";
+const SALLE_V = "44";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
   setAccent("var(--cf-accent)");
@@ -194,7 +194,7 @@ function renderSalle(h){
   const root=$("#salle");
   /* tableau des max de la Salle : le dernier max noté de chaque mouvement du cycle */
   const records = cycle && athlete ? Object.keys(athlete.maxes||{}).map(id=>{ const e=(athlete.maxes[id]||[])[0], l=(cycle.lifts||{})[id]; return e && l && e.kg ? { name:String(l.name||id).replace(/\s*\(.*\)\s*$/,""), kg:e.kg } : null; }).filter(Boolean) : [];
-  const ctx = { profile:pid, sources, back, block, move, avatar, records, pane: h==="salle/bol" ? "bol" : null,
+  const ctx = { profile:pid, sources, back, block, move, avatar, records, fiches: cycle ? Object.keys(cycle.movements||{}) : [], pane: h==="salle/bol" ? "bol" : null,
     getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
     history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
   import("./salle/salle.js?v=" + SALLE_V).then(mod=>{
