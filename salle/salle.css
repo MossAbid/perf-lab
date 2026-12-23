@@ -175,3 +175,6 @@
   .sl-searching .sl-grab, .sl-searching .sl-seg, .sl-searching .sl-lib .sl-row{display:none}
   .sl-searching .sl-pane{padding-top:0}
 }
+
+/* barre d'onglets de l'app : la Salle s'arrête au-dessus, et la barre prend la zone de sécurité du bas */
+body.has-tabs .salle{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px)); --safe-b:0px}

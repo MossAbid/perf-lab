@@ -77,6 +77,29 @@ let toastT=null;
 function toast(msg){ let t=$("#toast"); if(!t){ t=document.createElement("div"); t.id="toast"; t.className="toast"; t.setAttribute("role","status"); t.setAttribute("aria-live","polite"); document.body.appendChild(t); }
   t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
 
+/* ---- BARRE D'ONGLETS ----
+   Quatre espaces, toujours à portée de pouce : Entraînement (Ta semaine, Programmation, bibliothèques), Salle (3D),
+   Mobilité, Moi (profil, progrès, réglages). La barre vit hors de #app : elle reste en place d'un écran à l'autre. */
+const TAB_ICON = {
+  train: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/>',
+  salle: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  mob: '<circle cx="12" cy="4.5" r="2"/><path d="M4 9.5c3 1.5 5 2 8 2s5-.5 8-2M12 11.5v4.5l-4 5M12 16l4 5"/>',
+  moi: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20.5v-1A6.5 6.5 0 0 1 11.5 13h1a6.5 6.5 0 0 1 6.5 6.5v1"/>'
+};
+const TABS = [["train", "Entraînement", "#/"], ["salle", "Salle", "#/salle"], ["mob", "Mobilité", "#/mob"], ["moi", "Moi", "#/moi"]];
+const tabOf = h => /^salle(\/|$)/.test(h) ? "salle" : h === "mob" ? "mob" : h === "moi" ? "moi" : "train";
+function renderTabbar(h, show){
+  let n = $("#tabbar");
+  if(!n){
+    n = document.createElement("nav"); n.id = "tabbar"; n.className = "tabbar"; n.setAttribute("aria-label", "Espaces de l'application");
+    n.innerHTML = TABS.map(([k, label, href]) => `<a href="${href}" data-tab="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICON[k]}</svg><span>${label}</span></a>`).join("");
+    document.body.appendChild(n);
+  }
+  n.hidden = !show; document.body.classList.toggle("has-tabs", !!show);
+  const cur = tabOf(h || "");
+  n.querySelectorAll("a").forEach(a => { if(a.dataset.tab === cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+}
+
 /* ---- BOOT ---- */
 async function boot(){
   let res;
@@ -137,6 +160,7 @@ function route(){
   const h = location.hash.replace(/^#\/?/,"");
   renderRoute(h);
   // fondu seulement quand on change d'écran : un re-rendu du même écran (clic, synchro) ne clignote pas
+  renderTabbar(h, !(Backend.isCloud() && !Backend.user()));   // pas d'onglets devant l'écran de connexion
   const v = app.querySelector(".view");
   if(v && h!==lastRoute) v.classList.add("enter");
   lastRoute = h;
@@ -147,6 +171,8 @@ function renderRoute(h){
   if(Backend.isCloud() && !Backend.user()){ renderAuth(); return; }
   if(h==="salle" || h.startsWith("salle/")){ renderSalle(h); return; }
   if(h==="add"){ renderAdd(); return; }
+  if(h==="mob"){ renderMobilite(); return; }
+  if(h==="moi"){ renderMoi(); return; }
   if(h.startsWith("cf") && CF && CF.route(h)) return;
   if(h.startsWith("p/")){
     const prog = LIBRARY.find(p=>p.id===h.slice(2));
@@ -206,6 +232,7 @@ function renderSalle(h){
 /* ---- AUTH ---- */
 function renderAuth(){
   setAccent("var(--lib-accent)");
+  renderTabbar("", false);
   app.innerHTML = `<div class="view"><main class="wrap auth">
     <div class="kicker">Perf Lab · Compte</div>
     <h1>Perf Lab</h1>
@@ -229,6 +256,112 @@ function renderAuth(){
   window.scrollTo(0,0);
 }
 
+/* ---- profil, assiduité, sauvegarde, thème : les mêmes blocs sur l'accueil et sur l'écran Moi ---- */
+function profSelHtml(){
+  const prof = Backend.activeProfile();
+  return `<div class="profsel">${Backend.profiles().map(p=>
+    `<button class="profbtn${p.id===prof?" active":""}" data-prof="${esc(p.id)}" aria-pressed="${p.id===prof}">${esc(p.name)}</button>`).join("")}</div>`;
+}
+/* assiduité : 14 derniers jours du journal de séances du profil */
+function assidHtml(log){
+  const doneDays = new Set(log.map(e=>e.d));
+  let assid = "";
+  for(let i=13;i>=0;i--){
+    const d = new Date(Date.now()-i*864e5);
+    const iso = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    assid += `<span class="aday${doneDays.has(iso)?" on":""}" title="${iso.split("-").reverse().join("/")}"></span>`;
+  }
+  return `<div class="assid"><span class="alab">14 jours</span>${assid}<span class="acount">${log.length} séance${log.length>1?"s":""}</span></div>`;
+}
+/* rappel de sauvegarde : jamais exporté avec des données, ou > 7 jours */
+function backupHtml(log){
+  const le = Backend.lastExport();
+  const hasData = log.length>0 || Object.keys(PROGRESSION).length>0;
+  const staleDays = le ? Math.floor((Date.now()-le)/864e5) : null;
+  const warn = (!le && hasData) || (staleDays!=null && staleDays>7);
+  return `<div class="backup${warn?" warn":""}">
+      <span>Sauvegarde : ${le ? (staleDays===0?"aujourd'hui":"il y a "+staleDays+" j") : "jamais"}</span>
+      <button class="dbtn" id="backup">Exporter</button>
+    </div>`;
+}
+const themesHtml = () => `<footer class="prefs">
+      <div class="themes"><span id="themelab">Thème</span><div id="theme" role="radiogroup" aria-labelledby="themelab">${THEMES.map(([k, n]) =>
+        `<button type="button" role="radio" data-theme-opt="${k}" aria-checked="${themeOf() === k}"><span class="dot t-${k}" aria-hidden="true"></span>${n}</button>`).join("")}</div></div>
+    </footer>`;
+function bindPrefs(rerender){
+  app.querySelectorAll("[data-theme-opt]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeOpt);
+    app.querySelectorAll("[data-theme-opt]").forEach(x => x.setAttribute("aria-checked", x === b)); });
+  app.querySelectorAll("[data-prof]").forEach(b=> b.onclick=async()=>{
+    if(b.dataset.prof===Backend.activeProfile()) return;
+    Backend.setProfile(b.dataset.prof);
+    await hydrate(); rerender();
+  });
+  const so=$("#signout"); if(so) so.onclick=async()=>{ await Backend.signOut(); renderAuth(); };
+  const bk=$("#backup"); if(bk) bk.onclick=()=>{
+    dl("perflab-backup-"+today()+".json", JSON.stringify(Backend.exportAll(),null,2));
+    Backend.markExported(); toast("Sauvegarde téléchargée."); rerender();
+  };
+}
+
+/* ---- MOI : profil, progrès, réglages ---- */
+function renderMoi(){
+  setAccent("var(--lib-accent)");
+  const cloud = Backend.isCloud(), u = Backend.user(), prof = Backend.activeProfile(), log = Backend.getLog();
+  const name = (Backend.profiles().find(p=>p.id===prof) || {}).name || prof;
+  const moss = !!CF && prof === "moss";
+  const card = (href, tag, title, text) => `<a class="card" href="${href}"><div class="tag">${tag}</div><div class="ct">${title}</div><div class="cb">${text}</div></a>`;
+  app.innerHTML = `<div class="view"><div class="wrap">
+    <header class="libhead">
+      <div class="topbar">
+        <div class="kicker">Moi</div>
+        ${cloud&&u?`<button class="back" id="signout">${esc(u.email||'compte')} · sortir</button>`:profSelHtml()}
+      </div>
+      <h1>${esc(name)}</h1>
+      <p class="lede">${cloud?"Tes données sont synchronisées sur tes appareils.":"Tes données sont stockées sur cet appareil : pense à la sauvegarde."}</p>
+      ${assidHtml(log)}
+      ${cloud?"":backupHtml(log)}
+    </header>
+    <main>
+      <div class="lib">
+        ${moss ? card("#/cf/max", "Programmation", "Tes max", "Les charges de tes séances se calculent dessus.")
+          + card("#/cf/stats", "Programmation", "Tes stats", "Le cycle, tes metcons et ta force, semaine après semaine.")
+          + card("#/cf/mois", "Programmation", "Ton mois", "Le calendrier de tes séances.") : ""}
+        ${card("#/salle/bol", "Régularité", "Ton bol", "Une pièce par séance tenue, une fissure dorée par séance rattrapée.")}
+        ${card("#/salle/avatar", "Salle", "Ton athlète", "Corps, visage, vestiaire et sac de ton personnage.")}
+      </div>
+    </main>
+    ${themesHtml()}
+  </div></div>`;
+  bindPrefs(renderMoi);
+  window.scrollTo(0,0);
+}
+
+/* ---- MOBILITÉ ----
+   Premier écran du module : il annonce ce qui arrive et montre les positions déjà décrites dans la bibliothèque
+   de la Salle (salle/biblio.js, chargé à la demande). Une position qui a sa fiche dans le cycle y renvoie. */
+function renderMobilite(){
+  setAccent("var(--lib-accent)");
+  app.innerHTML = `<div class="view"><div class="wrap">
+    <header class="libhead">
+      <div class="topbar"><div class="kicker">Bientôt</div></div>
+      <h1>Mobilité</h1>
+      <p class="lede">Le module arrive. Il aura un <b>test de mobilité</b>, des <b>routines avant et après la séance</b>, et une <b>routine du jour</b> sur tes points faibles.</p>
+    </header>
+    <main>
+      <div class="lib" id="moblist" aria-label="Positions déjà disponibles"></div>
+    </main>
+  </div></div>`;
+  window.scrollTo(0,0);
+  const moss = !!CF && Backend.activeProfile() === "moss", cyc = moss ? CycleStore.getCycle() : null, fiches = (cyc && cyc.movements) || {};
+  import("./salle/biblio.js").then(B=>{
+    const box = $("#moblist"); if(!box) return;
+    box.innerHTML = B.LIB.filter(m=>m.zones.includes("mobilite")).map(m=>{
+      const inner = `<div class="tag">${esc(B.describe(m))}</div><div class="ct">${esc(m.name)}</div>`;
+      return fiches[m.id] ? `<a class="card" href="#/cf/m/${encodeURIComponent(m.id)}">${inner}<div class="cmeta"><span>Voir la fiche</span></div></a>` : `<div class="card still">${inner}</div>`;
+    }).join("");
+  }).catch(()=>{ const box = $("#moblist"); if(box) box.innerHTML = `<p class="lede">Les positions n'ont pas pu se charger.</p>`; });
+}
+
 /* ---- LIBRARY ---- */
 function salleMeta(){
   try{ const r=window.PLSalle.readyFor(window.PLSalleStore.get(Backend.activeProfile()), today()); return r.today ? "Récupération "+r.v : "Récupération à saisir"; }catch(e){ return "Salle 3D"; }
@@ -244,27 +377,9 @@ function renderLibrary(){
       <div class="cmeta">${(p.meta||[]).map(m=>`<span>${esc(m)}</span>`).join("")}</div>
     </a>`).join("");
   const prof = Backend.activeProfile();
-  const profSel = cloud ? "" : `<div class="profsel">${Backend.profiles().map(p=>
-    `<button class="profbtn${p.id===prof?" active":""}" data-prof="${esc(p.id)}" aria-pressed="${p.id===prof}">${esc(p.name)}</button>`).join("")}</div>`;
-  /* assiduité : 14 derniers jours du journal de séances du profil */
+  const profSel = cloud ? "" : profSelHtml();
   const log = Backend.getLog();
-  const doneDays = new Set(log.map(e=>e.d));
-  let assid = "";
-  for(let i=13;i>=0;i--){
-    const d = new Date(Date.now()-i*864e5);
-    const iso = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-    assid += `<span class="aday${doneDays.has(iso)?" on":""}" title="${iso.split("-").reverse().join("/")}"></span>`;
-  }
-  const assidHtml = `<div class="assid"><span class="alab">14 jours</span>${assid}<span class="acount">${log.length} séance${log.length>1?"s":""}</span></div>`;
-  /* rappel de sauvegarde : jamais exporté avec des données, ou > 7 jours */
-  const le = Backend.lastExport();
-  const hasData = log.length>0 || Object.keys(PROGRESSION).length>0;
-  const staleDays = le ? Math.floor((Date.now()-le)/864e5) : null;
-  const warn = (!le && hasData) || (staleDays!=null && staleDays>7);
-  const backupHtml = cloud ? "" : `<div class="backup${warn?" warn":""}">
-      <span>Sauvegarde : ${le ? (staleDays===0?"aujourd'hui":"il y a "+staleDays+" j") : "jamais"}</span>
-      <button class="dbtn" id="backup">Exporter</button>
-    </div>`;
+  const assidHtmlS = assidHtml(log), backupHtmlS = cloud ? "" : backupHtml(log);
   app.innerHTML = `<div class="view"><div class="wrap">
     <header class="libhead">
       <div class="topbar">
@@ -273,8 +388,8 @@ function renderLibrary(){
       </div>
       <h1>Perf Lab</h1>
       <p class="lede">${LIBRARY.length} programme${LIBRARY.length>1?"s":""} · ${cloud?"synchronisé sur tes appareils":"profil "+esc(prof.charAt(0).toUpperCase()+prof.slice(1))+" · stocké sur cet appareil"}.</p>
-      ${assidHtml}
-      ${backupHtml}
+      ${assidHtmlS}
+      ${backupHtmlS}
     </header>
     <main>
       <div class="lib">
@@ -293,23 +408,9 @@ function renderLibrary(){
         </a>
       </div>
     </main>
-    <footer class="prefs">
-      <div class="themes"><span id="themelab">Thème</span><div id="theme" role="radiogroup" aria-labelledby="themelab">${THEMES.map(([k, n]) =>
-        `<button type="button" role="radio" data-theme-opt="${k}" aria-checked="${themeOf() === k}"><span class="dot t-${k}" aria-hidden="true"></span>${n}</button>`).join("")}</div></div>
-    </footer>
+    ${themesHtml()}
   </div></div>`;
-  app.querySelectorAll("[data-theme-opt]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeOpt);
-    app.querySelectorAll("[data-theme-opt]").forEach(x => x.setAttribute("aria-checked", x === b)); });
-  app.querySelectorAll("[data-prof]").forEach(b=> b.onclick=async()=>{
-    if(b.dataset.prof===Backend.activeProfile()) return;
-    Backend.setProfile(b.dataset.prof);
-    await hydrate(); renderLibrary();
-  });
-  const so=$("#signout"); if(so) so.onclick=async()=>{ await Backend.signOut(); renderAuth(); };
-  const bk=$("#backup"); if(bk) bk.onclick=()=>{
-    dl("perflab-backup-"+today()+".json", JSON.stringify(Backend.exportAll(),null,2));
-    Backend.markExported(); toast("Sauvegarde téléchargée."); renderLibrary();
-  };
+  bindPrefs(renderLibrary);
   window.scrollTo(0,0);
 }
 

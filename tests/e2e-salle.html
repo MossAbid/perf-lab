@@ -97,6 +97,8 @@
     let r = S.readyFor(St.get(pid()), today);
     ok("score du jour enregistré dans le profil (20)", r.today && r.v === 20);
     q('.sl-seg [data-pane="seance"]').click(); await frames(2);
+    { const tb = document.getElementById("tabbar"), r = document.getElementById("salle").getBoundingClientRect();
+      ok("barre d'onglets : Salle active, la scène s'arrête au-dessus de la barre", !!tb && !tb.hidden && tb.querySelector('[aria-current="page"]').textContent.trim() === "Salle" && r.bottom <= tb.getBoundingClientRect().top + 1 && r.height > 300); }
     ok("onglet Mouvements : bibliothèque, champ de recherche et filtres", !q('.sl-pane[data-p="seance"]').hidden && !!el("q") && el("fz").querySelectorAll("[data-f]").length === 9 && el("fe").querySelectorAll("[data-f]").length === 8 && /\d+ mouvements · \d+ en 3D/.test(el("snote").textContent));
     const type = v => { el("q").value = v; el("q").dispatchEvent(new Event("input", { bubbles: true })); }, ids = () => [...el("exs").querySelectorAll("[data-mv]")].map(b => b.dataset.mv);
     type("tracton"); await frames(1);

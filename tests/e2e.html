@@ -589,6 +589,33 @@
     document.body.appendChild(probe);
     ok("champs de connexion du module en 16 px", getComputedStyle(document.getElementById("cfprobe")).fontSize === "16px");
     probe.remove();
+
+    /* ---- barre d'onglets : Entraînement, Salle, Mobilité, Moi ---- */
+    await goto(""); await tick(100);
+    const tb = document.getElementById("tabbar"), tabs = tb ? [...tb.querySelectorAll("a")] : [], cur = () => (tb.querySelector('[aria-current="page"]') || {}).textContent;
+    ok("barre d'onglets : quatre onglets nommés, dans l'ordre", !!tb && tb.tagName === "NAV" && !!tb.getAttribute("aria-label") && tabs.map(a => a.textContent.trim()).join("|") === "Entraînement|Salle|Mobilité|Moi");
+    ok("barre d'onglets : cibles vers les quatre espaces", tabs.map(a => a.getAttribute("href")).join("|") === "#/|#/salle|#/mob|#/moi");
+    ok("accueil : onglet Entraînement actif, un seul", cur().trim() === "Entraînement" && tb.querySelectorAll('[aria-current="page"]').length === 1);
+    ok("onglets : cibles tactiles de 44 px au moins", tabs.every(a => a.getBoundingClientRect().height >= 44 && a.getBoundingClientRect().width >= 44));
+    ok("barre visible, collée en bas, et le contenu garde sa place au-dessus", !tb.hidden && Math.abs(tb.getBoundingClientRect().bottom - innerHeight) < 1 && parseFloat(getComputedStyle(document.body).paddingBottom) >= tb.offsetHeight + 40);
+    ok("barre d'onglets lisible (contraste ≥ 4,5)", ratio(getComputedStyle(tabs[1]).color, getComputedStyle(document.body).backgroundColor) >= 4.5);
+    toast("test"); await tick(50);
+    ok("le toast reste au-dessus de la barre", document.getElementById("toast").getBoundingClientRect().bottom <= tb.getBoundingClientRect().top);
+    await goto("cf"); ok("Programmation : onglet Entraînement actif", cur().trim() === "Entraînement");
+    await goto("mob"); await tick(400);
+    ok("Mobilité : écran et onglet actif", document.querySelector("h1").textContent === "Mobilité" && cur().trim() === "Mobilité");
+    ok("Mobilité : les positions déjà en bibliothèque sont listées", document.querySelectorAll("#moblist .card").length >= 8 && /Couch stretch/.test(document.getElementById("moblist").textContent));
+    await goto("moi"); await tick(100);
+    const moss = Backend.activeProfile() === "moss";
+    ok("Moi : onglet actif, profils, sauvegarde, thème", cur().trim() === "Moi" && document.querySelectorAll("[data-prof]").length === 2 && !!document.getElementById("backup") && document.querySelectorAll("[data-theme-opt]").length === 3);
+    ok("Moi : régularité et athlète pour tous, max et stats pour la Programmation", !!document.querySelector('a[href="#/salle/bol"]') && !!document.querySelector('a[href="#/salle/avatar"]') && !!document.querySelector('a[href="#/cf/max"]') === moss && !!document.querySelector('a[href="#/cf/stats"]') === moss);
+    const other = [...document.querySelectorAll("[data-prof]")].find(b => b.dataset.prof !== Backend.activeProfile()), mine = Backend.activeProfile();
+    other.click(); for (let i = 0; i < 40 && Backend.activeProfile() !== other.dataset.prof || !document.querySelector('.profbtn.active[data-prof="' + other.dataset.prof + '"]'); i++) { await tick(50); if (i > 40) break; }
+    ok("Moi : changer de profil reste sur l'écran Moi", location.hash.replace("/", "") === "#moi" && Backend.activeProfile() === other.dataset.prof && document.querySelector(".profbtn.active").dataset.prof === other.dataset.prof && cur().trim() === "Moi");
+    document.querySelector('[data-prof="' + mine + '"]').click(); for (let i = 0; i < 40 && !document.querySelector('.profbtn.active[data-prof="' + mine + '"]'); i++) await tick(50);
+    document.querySelector('[data-theme-opt="light"]').click();
+    ok("Moi : le thème se règle ici aussi", document.documentElement.dataset.theme === "light" && document.querySelector('[data-theme-opt="light"]').getAttribute("aria-checked") === "true");
+    document.querySelector('[data-theme-opt="dark"]').click();
   } catch (e) {
     out.push("E2E-FAIL exception : " + (e && e.stack || e));
   }
