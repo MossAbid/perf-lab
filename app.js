@@ -87,7 +87,7 @@ const TAB_ICON = {
   moi: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20.5v-1A6.5 6.5 0 0 1 11.5 13h1a6.5 6.5 0 0 1 6.5 6.5v1"/>'
 };
 const TABS = [["train", "Entraînement", "#/"], ["salle", "Salle", "#/salle"], ["mob", "Mobilité", "#/mob"], ["moi", "Moi", "#/moi"]];
-const tabOf = h => /^salle(\/|$)/.test(h) ? "salle" : h === "mob" ? "mob" : h === "moi" ? "moi" : "train";
+const tabOf = h => /^salle(\/|$)/.test(h) ? "salle" : /^mob(\/|$)/.test(h) ? "mob" : h === "moi" ? "moi" : "train";
 function renderTabbar(h, show){
   let n = $("#tabbar");
   if(!n){
@@ -172,14 +172,14 @@ function route(){
   const v = app.querySelector(".view");
   if(v && h!==lastRoute) v.classList.add("enter");
   lastRoute = h;
-  keepAwake(/^(p\/|cf\/s\/|salle(\/|$))/.test(h));
+  keepAwake(/^(p\/|cf\/s\/|mob\/go\/|salle(\/|$))/.test(h));
 }
 function renderRoute(h){
-  leaveSalle();
+  leaveSalle(); MobUI.leave();
   if(Backend.isCloud() && !Backend.user()){ renderAuth(); return; }
   if(h==="salle" || h.startsWith("salle/")){ renderSalle(h); return; }
   if(h==="add"){ renderAdd(); return; }
-  if(h==="mob"){ renderMobilite(); return; }
+  if(h==="mob" || h.startsWith("mob/")){ MobUI.route(h); return; }
   if(h==="moi"){ renderMoi(); return; }
   if(h.startsWith("cf") && CF && CF.route(h)) return;
   if(h.startsWith("p/")){
@@ -345,32 +345,6 @@ function renderMoi(){
   </div></div>`;
   bindPrefs(renderMoi);
   window.scrollTo(0,0);
-}
-
-/* ---- MOBILITÉ ----
-   Premier écran du module : il annonce ce qui arrive et montre les positions déjà décrites dans la bibliothèque
-   de la Salle (salle/biblio.js, chargé à la demande). Une position qui a sa fiche dans le cycle y renvoie. */
-function renderMobilite(){
-  setAccent("var(--lib-accent)");
-  app.innerHTML = `<div class="view"><div class="wrap">
-    <header class="libhead">
-      <div class="topbar"><div class="kicker">Bientôt</div></div>
-      <h1>Mobilité</h1>
-      <p class="lede">Le module arrive. Il aura un <b>test de mobilité</b>, des <b>routines avant et après la séance</b>, et une <b>routine du jour</b> sur tes points faibles.</p>
-    </header>
-    <main>
-      <div class="lib" id="moblist" aria-label="Positions déjà disponibles"></div>
-    </main>
-  </div></div>`;
-  window.scrollTo(0,0);
-  const moss = !!CF && Backend.activeProfile() === "moss", cyc = moss ? CycleStore.getCycle() : null, fiches = (cyc && cyc.movements) || {};
-  import("./salle/biblio.js").then(B=>{
-    const box = $("#moblist"); if(!box) return;
-    box.innerHTML = B.LIB.filter(m=>m.zones.includes("mobilite")).map(m=>{
-      const inner = `<div class="tag">${esc(B.describe(m))}</div><div class="ct">${esc(m.name)}</div>`;
-      return fiches[m.id] ? `<a class="card" href="#/cf/m/${encodeURIComponent(m.id)}">${inner}<div class="cmeta"><span>Voir la fiche</span></div></a>` : `<div class="card still">${inner}</div>`;
-    }).join("");
-  }).catch(()=>{ const box = $("#moblist"); if(box) box.innerHTML = `<p class="lede">Les positions n'ont pas pu se charger.</p>`; });
 }
 
 /* ---- LIBRARY ---- */

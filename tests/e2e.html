@@ -39,6 +39,8 @@
 <script src="../backend.js"></script>
 <script src="../cyclestore.js"></script>
 <script src="fixtures/cycle-sample.js"></script>
+<script src="../mobilite.js"></script>
+<script src="../mobilite-ui.js"></script>
 <script src="../cycle-ui.js"></script>
 <script src="../app.js"></script>
 
@@ -607,9 +609,68 @@
     toast("test"); await tick(50);
     ok("le toast reste au-dessus de la barre", document.getElementById("toast").getBoundingClientRect().bottom <= tb.getBoundingClientRect().top);
     await goto("cf"); ok("Programmation : onglet Entraînement actif", cur().trim() === "Entraînement");
-    await goto("mob"); await tick(400);
+    /* ---- Mobilité : accueil, fiche, routine, lecteur guidé ---- */
+    await goto("mob");
     ok("Mobilité : écran et onglet actif", document.querySelector("h1").textContent === "Mobilité" && cur().trim() === "Mobilité");
-    ok("Mobilité : les positions déjà en bibliothèque sont listées", document.querySelectorAll("#moblist .card").length >= 8 && /Couch stretch/.test(document.getElementById("moblist").textContent));
+    ok("Mobilité : routines toutes faites et positions listées", document.querySelectorAll("[data-routine]").length === PLMob.ROUTINES.length
+       && document.querySelectorAll("#moblist .card").length === PLMob.POSITIONS.length && /Couch stretch/.test(document.getElementById("moblist").textContent));
+    ok("Mobilité : routine d'après-séance proposée, tirée de la séance du cycle", /Après ta séance/.test(document.querySelector("[data-apres]").textContent)
+       && /Composée d'après «/.test(document.querySelector("[data-apres]").textContent));
+    ok("Mobilité : bilan vide annoncé", /Aucune routine/.test(document.querySelector(".mob-bilan").textContent));
+    document.querySelector('[data-area="hanches"]').click(); await tick();
+    const nH = document.querySelectorAll("#moblist .card").length;
+    ok("Mobilité : filtre par zone (Hanches), état annoncé, routine de la zone proposée", nH > 3 && nH < PLMob.POSITIONS.length && document.getElementById("mobcount").textContent === String(nH)
+       && document.querySelector('[data-area="hanches"]').getAttribute("aria-pressed") === "true" && !!document.querySelector('a[href="#/mob/r/zone-hanches"]')
+       && !document.querySelector('#moblist [data-pos="wrist_rocks"]') && !!document.querySelector('#moblist [data-pos="pigeon"]'));
+    ok("Mobilité : filtres assez grands pour le pouce (44 px)", [...document.querySelectorAll(".mob-chip")].every(b => b.getBoundingClientRect().height >= 44));
+    document.querySelector('[data-area=""]').click(); await tick();
+    await goto("mob/p/couch_stretch");
+    ok("fiche position : mise en place, 3 points clés, à éviter, minuteur", document.querySelector("h1").textContent === "Couch stretch" && document.querySelectorAll(".cf-cues li").length === 3
+       && document.querySelectorAll(".mob-sec").length >= 3 && document.querySelector("[data-start]").getAttribute("href") === "#/mob/go/p-couch_stretch" && cur().trim() === "Mobilité");
+    ok("fiche position : retour vers la Mobilité", document.getElementById("mobback").getAttribute("href") === "#/mob");
+    await goto("mob/p/inconnue"); ok("position inconnue : retour à l'accueil Mobilité", location.hash === "#/mob");
+    await goto("mob/r/apres-jambes");
+    const preset = PLMob.routine("apres-jambes");
+    ok("routine : positions dans l'ordre, durée, bouton Commencer", document.querySelector("h1").textContent === preset.name && document.querySelectorAll(".mob-steps li").length === preset.steps.length
+       && document.querySelector(".mob-steps li a").getAttribute("href") === "#/mob/p/" + preset.steps[0] && /Commencer · \d+ min/.test(document.querySelector("[data-start]").textContent));
+    await goto("mob/p/" + preset.steps[0]);
+    ok("fiche ouverte depuis une routine : le retour y ramène", document.getElementById("mobback").getAttribute("href") === "#/mob/r/apres-jambes");
+    await goto("mob/r/apres");
+    const n10 = document.querySelectorAll(".mob-steps li").length;
+    ok("routine d'après-séance : 10 min par défaut, trois durées", n10 >= 3 && document.querySelector('[data-size="10"]').getAttribute("aria-current") === "true" && document.querySelectorAll("[data-size]").length === 3);
+    await goto("mob/r/apres-5");
+    ok("routine d'après-séance en 5 min : plus courte", document.querySelectorAll(".mob-steps li").length < n10 && document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true");
+    /* lecteur : horloge pilotée par le test */
+    let T = 1e6; const realClock = MobUI.clock; MobUI.clock = () => T;
+    const wlM = wl.n;
+    await goto("mob/go/hanches"); await tick(100);
+    const hr = PLMob.routine("hanches"), first = PLMob.get(hr.steps[0]), st = () => MobUI.state();
+    ok("lecteur : écran gardé allumé, première position, mise en place d'abord", wl.n === wlM + 1 && document.querySelector("h1").textContent === first.name && st().phase === "prep"
+       && /Installe-toi · Côté gauche/.test(document.getElementById("mobphase").textContent) && document.getElementById("mobtime").textContent === String(PLMob.SWITCH));
+    ok("lecteur : minuteur annoncé, commandes de 44 px", document.querySelector(".mob-clock").getAttribute("role") === "timer"
+       && ["mobprev", "mobpause", "mobnext"].every(id => document.getElementById(id).getBoundingClientRect().height >= 44));
+    T += 3000; await tick(300);
+    ok("lecteur : le temps s'écoule", document.getElementById("mobtime").textContent === String(PLMob.SWITCH - 3));
+    T += PLMob.SWITCH * 1000; await tick(300);
+    ok("lecteur : après la mise en place, le passage démarre à sa durée", st().phase === "hold" && /Tiens la position/.test(document.getElementById("mobphase").textContent)
+       && document.getElementById("mobtime").textContent === String(first.sec));
+    document.getElementById("mobpause").click(); T += 20000; await tick(300);
+    ok("lecteur : en pause, le temps ne bouge plus", st().paused && document.getElementById("mobtime").textContent === String(first.sec) && document.getElementById("mobpause").textContent === "Reprendre");
+    document.getElementById("mobpause").click(); T += first.sec * 1000 + 100; await tick(300);
+    ok("lecteur : fin du passage → même position, autre côté", st().i === 1 && st().phase === "prep" && document.querySelector("h1").textContent === first.name && /Côté droit/.test(document.getElementById("mobphase").textContent));
+    document.getElementById("mobprev").click(); await tick();
+    ok("lecteur : retour en arrière", st().i === 0 && st().phase === "prep");
+    await goto("mob"); ok("quitter le lecteur : minuteur arrêté, rien d'enregistré", MobUI.state() === null && Backend.getMob() === null);
+    await goto("mob/go/hanches"); await tick(100);
+    for (let k = 0, n = st().parts; k < n; k++) { document.getElementById("mobnext").click(); await tick(20); }
+    await tick(100);
+    const mobLog = (Backend.getMob() || {}).log || [];
+    ok("lecteur : dernière position passée → routine terminée et enregistrée", document.querySelector("h1").textContent === "Routine terminée" && mobLog.length === 1 && mobLog[0].r === "hanches" && mobLog[0].d === today() && mobLog[0].min === PLMob.minutesOf(hr.steps.map(PLMob.get)));
+    MobUI.clock = realClock;
+    document.getElementById("mobdone").click(); await tick(100);
+    ok("Mobilité : le bilan compte la routine", /1 routine/.test(document.querySelector(".mob-bilan").textContent));
+    ok("Mobilité : le journal part dans la sauvegarde", Backend.exportAll().profiles.find(p => p.id === Backend.activeProfile()).mob.log.length === 1);
+    ok("Mobilité sans emoji", !EMOJI.test(document.getElementById("app").innerHTML));
     await goto("moi"); await tick(100);
     const moss = Backend.activeProfile() === "moss";
     ok("Moi : onglet actif, profils, sauvegarde, thème", cur().trim() === "Moi" && document.querySelectorAll("[data-prof]").length === 2 && !!document.getElementById("backup") && document.querySelectorAll("[data-theme-opt]").length === 3);

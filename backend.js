@@ -124,6 +124,10 @@ const Backend = (() => {
   function getMicro(){ return readLS(K("micro"), null); }
   async function saveMicro(m){ writeLS(K("micro"), m); await syncState("micro", m); }
 
+  /* ---- mobilité : journal des routines terminées { v, log } (mobilite.js) — par profil ---- */
+  function getMob(){ return readLS(K("mob"), null); }
+  async function saveMob(m){ writeLS(K("mob"), m); await syncState("mob", m); }
+
   /* ---- horodatage de la dernière sauvegarde (export) — global ---- */
   const EXPORT_KEY = "perflab.lastExport";
   function lastExport(){ const v = localStorage.getItem(EXPORT_KEY); return v ? +v : null; }
@@ -292,6 +296,7 @@ const Backend = (() => {
       writeLS(K("weeks"), byKey.weeks || {});
       writeLS(K("log"), byKey.log || []);
       if(byKey.micro) writeLS(K("micro"), byKey.micro);
+      if(byKey.mob) writeLS(K("mob"), byKey.mob);
 
       return { programs, progress };
     }catch(e){
@@ -361,7 +366,8 @@ const Backend = (() => {
         log:         readLS(Kp(p.id,"log"), []),
         micro:       readLS(Kp(p.id,"micro"), null),
         cycle:       readLS(Kp(p.id,"cycle"), null),
-        salle:       readLS(Kp(p.id,"salle"), null)
+        salle:       readLS(Kp(p.id,"salle"), null),
+        mob:         readLS(Kp(p.id,"mob"), null)
       }))
     };
   }
@@ -376,7 +382,8 @@ const Backend = (() => {
         log:         readLS(Kp(p.id,"log"), []),
         micro:       readLS(Kp(p.id,"micro"), null),
         cycle:       readLS(Kp(p.id,"cycle"), null),
-        salle:       readLS(Kp(p.id,"salle"), null)
+        salle:       readLS(Kp(p.id,"salle"), null),
+        mob:         readLS(Kp(p.id,"mob"), null)
       };
     });
     window.PLProgression.mergeProfilesDoc(state, doc);
@@ -394,6 +401,8 @@ const Backend = (() => {
       if(state[pid].cycle) writeLS(Kp(pid,"cycle"), state[pid].cycle);
       // idem pour la Salle (score de récupération par jour, séances terminées en 3D)
       if(state[pid].salle) writeLS(Kp(pid,"salle"), state[pid].salle);
+      // idem pour la Mobilité (journal des routines terminées)
+      if(state[pid].mob) writeLS(Kp(pid,"mob"), state[pid].mob);
     });
   }
 
@@ -401,6 +410,6 @@ const Backend = (() => {
            loadAll, saveProgress, upsertProgram, upsertProgramFor, deleteProgram,
            activeProfile, setProfile, profiles,
            getWeek, setWeek, loadProgression, saveProgression,
-           getLog, addLog, getMicro, saveMicro, lastExport, markExported,
+           getLog, addLog, getMicro, saveMicro, getMob, saveMob, lastExport, markExported,
            exportAll, importProfilesDoc };
 })();

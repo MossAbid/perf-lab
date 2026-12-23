@@ -361,6 +361,34 @@ t("CLOUD : écriture hors-ligne mise en file, poussée au retour du réseau", as
   assert.equal(row.value.length, 1);
 });
 
+/* ---- mobilité : journal des routines, isolé par profil, dans la sauvegarde ---- */
+const MOB_SAMPLE = { v: 1, log: [{ d: "2026-12-23", r: "hanches", n: "Hanches", min: 8 }] };
+t("mobilité : journal par profil, aller-retour export → import, ancien backup sans clé", async () => {
+  const a = boot();
+  await a.Backend.loadAll();
+  assert.equal(a.Backend.getMob(), null);
+  await a.Backend.saveMob(MOB_SAMPLE);
+  assert.ok(a.ls.getItem("perflab.p.moss.mob"));
+  a.Backend.setProfile("souad"); assert.equal(a.Backend.getMob(), null, "le journal de Moss ne fuit pas chez Souad"); a.Backend.setProfile("moss");
+  const doc = a.Backend.exportAll();
+  require(path.join(__dirname, "..", "progression.js")).validateProfilesDoc(doc);
+  const b = boot();
+  b.Backend.importProfilesDoc(doc);
+  assert.deepStrictEqual(b.Backend.getMob(), MOB_SAMPLE);
+  b.Backend.importProfilesDoc({ schema: "perflab-profiles-v1", profiles: [{ id: "moss", name: "Moss", programs: [], progress: {}, weeks: {}, progression: {}, log: [] }] });
+  assert.deepStrictEqual(b.Backend.getMob(), MOB_SAMPLE, "un ancien backup n'efface pas le journal");
+});
+t("CLOUD : le journal de mobilité transite par la table 'state' (clé 'mob')", async () => {
+  const store = { programs: [], progress: [], state: [] };
+  const { Backend } = bootCloud(store, { user: { id: "u1", email: "t@t.com" } });
+  await Backend.init(); await Backend.loadAll();
+  await Backend.saveMob(MOB_SAMPLE);
+  assert.ok(store.state.find(r => r.user_id === "u1" && r.key === "mob"));
+  const b = bootCloud(store, { user: { id: "u1", email: "t@t.com" } });
+  await b.Backend.init(); await b.Backend.loadAll();
+  assert.deepStrictEqual(b.Backend.getMob(), MOB_SAMPLE);
+});
+
 t("CLOUD : le micro-programme transite par la table 'state' (clé 'micro')", async () => {
   const store = { programs: [], progress: [], state: [] };
   const { Backend } = bootCloud(store, { user: { id: "u1", email: "t@t.com" } });
