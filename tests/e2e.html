@@ -68,12 +68,17 @@
     ok("programme legacy migré vers Moss", !!document.querySelector('[data-go="legacy-prog"]'));
     ok("clé legacy supprimée", localStorage.getItem("perflab.programs") === null);
     ok("semaine legacy migrée", Backend.getWeek("legacy-prog") === 2);
+    ok("accueil allégé : ni profils, ni sauvegarde, ni thème, ni carte Salle (ils sont dans Moi et dans la barre)",
+       !document.querySelector(".profbtn") && !document.getElementById("backup") && !document.querySelector("[data-theme-opt]") && !document.querySelector("[data-salle]") && !!document.querySelector(".assid"));
+    const setProf = async id => { await goto("moi"); document.querySelector('[data-prof="' + id + '"]').click(); await tick(200); await goto(""); };   // le profil se change dans Moi
+    await goto("moi");
     ok("sélecteur profils Moss/Souad", document.querySelectorAll(".profbtn").length === 2);
+    ok("profil actif annoncé (aria-pressed)", document.querySelector(".profbtn.active").getAttribute("aria-pressed") === "true"
+       && document.querySelector(".profbtn:not(.active)").getAttribute("aria-pressed") === "false");
+    await goto("");
     ok("cartes de la bibliothèque : de vrais liens",
        [...document.querySelectorAll(".card[data-go]")].every(c => c.tagName === "A" && c.getAttribute("href") === "#/p/" + c.dataset.go)
        && document.querySelector("[data-add]").tagName === "A");
-    ok("profil actif annoncé (aria-pressed)", document.querySelector(".profbtn.active").getAttribute("aria-pressed") === "true"
-       && document.querySelector(".profbtn:not(.active)").getAttribute("aria-pressed") === "false");
     ok("bibliothèque sans emoji", !EMOJI.test(document.getElementById("app").innerHTML));
     /* DA Sumi, lot 3 : un seul accent, titres en casse normale, listes sans panneau */
     const topOf3 = q => document.querySelector(q).getBoundingClientRect().top;
@@ -90,17 +95,18 @@
     const idx = await (await fetch("../index.html", { cache: "no-store" })).text();
     ok("zoom autorisé (plus de user-scalable=no ni maximum-scale)", !/user-scalable\s*=\s*no|maximum-scale/.test(idx));
     ok("profil actif par défaut : Moss", Backend.activeProfile() === "moss");
-    /* thème : sombre · sable · clair sur l'accueil, réglage de l'appareil (hors des données des profils) */
+    /* thème : sombre · sable · clair sur l'écran Moi, réglage de l'appareil (hors des données des profils) */
+    await goto("moi");
     const opt = k => document.querySelector('[data-theme-opt="' + k + '"]'), bodyBg = () => getComputedStyle(document.body).backgroundColor;
     const rootBg = () => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-    ok("thème : trois choix sur l'accueil, sombre par défaut", document.querySelectorAll("#theme [role=radio]").length === 3
+    ok("thème : trois choix sur l'écran Moi, sombre par défaut", document.querySelectorAll("#theme [role=radio]").length === 3
        && opt("dark").getAttribute("aria-checked") === "true" && lum(bodyBg()) < .05);
     ok("thème : choix assez grands pour le pouce (44 px)", [...document.querySelectorAll("#theme [role=radio]")].every(b => b.getBoundingClientRect().height >= 44));
     opt("light").click(); await tick();
     ok("mode clair : fond papier, texte encre lisible", document.documentElement.dataset.theme === "light" && lum(bodyBg()) > .8
        && ratio(getComputedStyle(document.body).color, bodyBg()) >= 4.5);
     ok("mode clair : retenu sur l'appareil et après un nouveau rendu", localStorage.getItem("perflab.theme") === "light"
-       && (renderLibrary(), opt("light").getAttribute("aria-checked") === "true"));
+       && (renderMoi(), opt("light").getAttribute("aria-checked") === "true"));
     ok("mode clair : couleur de barre du navigateur suivie", document.querySelector('meta[name="theme-color"]').content === rootBg());
     const head = idx.split("</head>")[0];
     ok("thème : posé avant le premier rendu (index.html, avant app.css), barre iOS claire",
@@ -116,10 +122,10 @@
     opt("dark").click(); await tick();
     ok("mode sombre rétabli", !document.documentElement.dataset.theme && localStorage.getItem("perflab.theme") === null
        && lum(bodyBg()) < .05 && document.querySelector('meta[name="theme-color"]').content === rootBg());
+    await goto("");
 
     /* 2. bascule Souad : bibliothèque indépendante */
-    document.querySelector('[data-prof="souad"]').click();
-    await tick(200);
+    await setProf("souad");
     ok("Souad actif après clic", Backend.activeProfile() === "souad");
     ok("Souad : Pull-Up Lab + Pré Haltéro uniquement",
        document.querySelectorAll(".card[data-go]").length === 2 &&
@@ -182,8 +188,7 @@
        JSON.parse(localStorage.getItem("perflab.p.souad.programs") || "[]").some(p => p.id === "souad-prog"));
 
     /* 5. LOWER LAB (profil Moss) : paliers + RPE + douleur */
-    document.querySelector('[data-prof="moss"]').click();
-    await tick(200);
+    await setProf("moss");
     const wlN = wl.n, wlR = wl.released;
     await goto("p/lower");
     ok("J1/J2 en onglets", document.querySelectorAll(".tab").length === 2);
@@ -262,16 +267,16 @@
     ok("Wake Lock relâché hors séance", wl.released === wlR + 1);
     ok("Moss : bibliothèque avec legacy + import",
        !!document.querySelector('[data-go="legacy-prog"]') && !!document.querySelector('[data-go="import-test"]'));
-    ok("rappel de sauvegarde signalé (jamais exporté, données présentes)",
-       !!document.querySelector(".backup.warn"));
-    document.querySelector('[data-prof="souad"]').click();
-    await tick(200);
+    ok("rappel de sauvegarde signalé sur l'onglet Moi (jamais exporté, données présentes)", document.querySelector('#tabbar [data-tab="moi"]').classList.contains("warn"));
+    await goto("moi");
+    ok("rappel de sauvegarde signalé (jamais exporté, données présentes)", !!document.querySelector(".backup.warn"));
+    await goto("");
+    await setProf("souad");
     ok("progression Moss (lower) invisible chez Souad", !("lower" in Backend.loadProgression()));
     ok("pas de carte Programmation chez Souad", !document.querySelector("[data-cf]"));
 
     /* 7. retour chez Moss : bibliothèque intacte, micro-programme retiré */
-    document.querySelector('[data-prof="moss"]').click();
-    await tick(200);
+    await setProf("moss");
     ok("les programmes de Moss sont toujours là (carte Programmation non comptée)",
        document.querySelectorAll(".card[data-go]").length === 6); // 4 défauts + legacy + import-test
     await goto("micro");

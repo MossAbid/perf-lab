@@ -98,6 +98,14 @@ function renderTabbar(h, show){
   n.hidden = !show; document.body.classList.toggle("has-tabs", !!show);
   const cur = tabOf(h || "");
   n.querySelectorAll("a").forEach(a => { if(a.dataset.tab === cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  tabWarn();
+}
+/* pastille sur l'onglet Moi tant qu'une sauvegarde est à faire */
+function tabWarn(){
+  const a = document.querySelector('#tabbar [data-tab="moi"]'); if(!a) return;
+  let w = false; try{ w = !!Backend.activeProfile() && backupState(Backend.getLog()).warn; }catch(e){}
+  a.classList.toggle("warn", w);
+  if(w) a.setAttribute("aria-label", "Moi, sauvegarde à faire"); else a.removeAttribute("aria-label");
 }
 
 /* ---- BOOT ---- */
@@ -273,12 +281,15 @@ function assidHtml(log){
   }
   return `<div class="assid"><span class="alab">14 jours</span>${assid}<span class="acount">${log.length} séance${log.length>1?"s":""}</span></div>`;
 }
-/* rappel de sauvegarde : jamais exporté avec des données, ou > 7 jours */
-function backupHtml(log){
+/* rappel de sauvegarde : jamais exporté avec des données, ou > 7 jours (sans objet avec un compte : tout est synchronisé) */
+function backupState(log){
   const le = Backend.lastExport();
   const hasData = log.length>0 || Object.keys(PROGRESSION).length>0;
   const staleDays = le ? Math.floor((Date.now()-le)/864e5) : null;
-  const warn = (!le && hasData) || (staleDays!=null && staleDays>7);
+  return { le, staleDays, warn: !Backend.isCloud() && ((!le && hasData) || (staleDays!=null && staleDays>7)) };
+}
+function backupHtml(log){
+  const { le, staleDays, warn } = backupState(log);
   return `<div class="backup${warn?" warn":""}">
       <span>Sauvegarde : ${le ? (staleDays===0?"aujourd'hui":"il y a "+staleDays+" j") : "jamais"}</span>
       <button class="dbtn" id="backup">Exporter</button>
@@ -294,12 +305,12 @@ function bindPrefs(rerender){
   app.querySelectorAll("[data-prof]").forEach(b=> b.onclick=async()=>{
     if(b.dataset.prof===Backend.activeProfile()) return;
     Backend.setProfile(b.dataset.prof);
-    await hydrate(); rerender();
+    await hydrate(); rerender(); tabWarn();
   });
   const so=$("#signout"); if(so) so.onclick=async()=>{ await Backend.signOut(); renderAuth(); };
   const bk=$("#backup"); if(bk) bk.onclick=()=>{
     dl("perflab-backup-"+today()+".json", JSON.stringify(Backend.exportAll(),null,2));
-    Backend.markExported(); toast("Sauvegarde téléchargée."); rerender();
+    Backend.markExported(); toast("Sauvegarde téléchargée."); rerender(); tabWarn();
   };
 }
 
@@ -363,12 +374,9 @@ function renderMobilite(){
 }
 
 /* ---- LIBRARY ---- */
-function salleMeta(){
-  try{ const r=window.PLSalle.readyFor(window.PLSalleStore.get(Backend.activeProfile()), today()); return r.today ? "Récupération "+r.v : "Récupération à saisir"; }catch(e){ return "Salle 3D"; }
-}
 function renderLibrary(){
   setAccent("var(--lib-accent)");
-  const cloud = Backend.isCloud(), u = Backend.user();
+  const cloud = Backend.isCloud();
   const cards = LIBRARY.map(p=>`
     <a class="card" href="#/p/${esc(p.id)}" data-go="${esc(p.id)}">
       <div class="tag">${esc(p.tag||'')}</div>
@@ -377,29 +385,18 @@ function renderLibrary(){
       <div class="cmeta">${(p.meta||[]).map(m=>`<span>${esc(m)}</span>`).join("")}</div>
     </a>`).join("");
   const prof = Backend.activeProfile();
-  const profSel = cloud ? "" : profSelHtml();
-  const log = Backend.getLog();
-  const assidHtmlS = assidHtml(log), backupHtmlS = cloud ? "" : backupHtml(log);
   app.innerHTML = `<div class="view"><div class="wrap">
     <header class="libhead">
       <div class="topbar">
-        <div class="kicker">Bibliothèque</div>
-        ${cloud&&u?`<button class="back" id="signout">${esc(u.email||'compte')} · sortir</button>`:profSel}
+        <div class="kicker">Entraînement</div>
       </div>
       <h1>Perf Lab</h1>
       <p class="lede">${LIBRARY.length} programme${LIBRARY.length>1?"s":""} · ${cloud?"synchronisé sur tes appareils":"profil "+esc(prof.charAt(0).toUpperCase()+prof.slice(1))+" · stocké sur cet appareil"}.</p>
-      ${assidHtmlS}
-      ${backupHtmlS}
+      ${assidHtml(Backend.getLog())}
     </header>
     <main>
       <div class="lib">
         ${CF ? CF.libraryCard() : ""}
-        <a class="card" href="#/salle" data-salle>
-          <div class="tag">Mode 3D</div>
-          <div class="ct">Salle</div>
-          <div class="cb">Tes mouvements en volume : l'athlète, la barre chargée, ta récupération du jour et le bol de régularité.</div>
-          <div class="cmeta"><span>${esc(salleMeta())}</span></div>
-        </a>
         ${cards}
         <a class="card add" href="#/add" data-add>
           <div class="plus">＋</div>
@@ -408,9 +405,7 @@ function renderLibrary(){
         </a>
       </div>
     </main>
-    ${themesHtml()}
   </div></div>`;
-  bindPrefs(renderLibrary);
   window.scrollTo(0,0);
 }
 

@@ -58,13 +58,11 @@
     /* 1. accueil : carte Salle */
     await goto("/"); await tick(200);
     ok("profil Moss actif (Programmation disponible)", pid() === "moss" && typeof CycleUI !== "undefined");
-    const card = q("a.card[data-salle]");
-    ok("accueil : carte « Salle » présente, vers #/salle", !!card && card.getAttribute("href") === "#/salle");
-    ok("accueil : la carte demande le score du jour", !!card && card.textContent.includes("Récupération à saisir"));
+    ok("accueil : plus de carte « Salle », l'onglet de la barre y mène", !q("a.card[data-salle]") && q('#tabbar [data-tab="salle"]').getAttribute("href") === "#/salle");
 
     /* 2. vitrine : montage */
     window.PLSalleHandle = null;
-    card.click(); await tick();
+    q('#tabbar [data-tab="salle"]').click(); await tick();
     ok("route #/salle : écran de chargement immédiat", !!q("#salle .sl-loading"));
     ok("module chargé à la demande", await until(() => window.PLSalleHandle));
     let H = window.PLSalleHandle; await H.ready;
@@ -131,8 +129,8 @@
     ok("caméra au clavier", d.goal.az > az);
     document.documentElement.dataset.theme = "light"; await frames(3); delete document.documentElement.dataset.theme; await frames(2);
     await goto("/"); await tick(200);
-    ok("sortie : salle démontée, accueil rendu", !q("#salle") && !q(".sl-gl") && !!q("a.card[data-salle]"));
-    ok("accueil : la carte affiche le score du jour", q("a.card[data-salle]").textContent.includes("Récupération 20"));
+    ok("sortie : salle démontée, accueil rendu", !q("#salle") && !q(".sl-gl") && !!q(".libhead"));
+    ok("le score saisi dans la Salle est gardé", S.readyFor(St.get(pid()), S.iso(new Date())).v === 20);
     await goto("salle"); await goto("/"); await tick(400);
     ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
 
