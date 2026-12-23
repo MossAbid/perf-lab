@@ -36,6 +36,17 @@ const MobUI = (() => {
     }catch(e){ return null; }
   }
 
+  /* une séance par sa référence « <séance> » (cycle actif) ou « <cycle>/<séance> » */
+  function sessionById(ref){
+    try{
+      if(Backend.activeProfile() !== "moss" || typeof CycleStore === "undefined" || CycleStore.needAuth()) return null;
+      const parts = ref.split("/"), sid = parts.pop(), cid = parts[0];
+      const cycle = cid ? CycleStore.getCycles().find(c => c.id === cid) : CycleStore.getCycle();
+      const session = cycle && cycle.weeks.reduce((a, w) => a.concat(w.sessions, w.bonus ? [w.bonus] : []), []).find(s => s.id === sid);
+      return session ? { cycle, session } : null;
+    }catch(e){ return null; }
+  }
+
   /* clé → routine { key, name, kicker, text, steps, sizes (durées proposées), minutes (durée visée), base } */
   function resolve(key){
     const preset = M.routine(key);
@@ -51,6 +62,16 @@ const MobUI = (() => {
         text: sd && zones.length ? `Composée d'après « ${sd.session.title} » : ${zoneNames(zones, 4).toLowerCase()}.`
           : sd ? `« ${sd.session.title} » ne nomme pas de mouvement reconnu : voici un retour au calme du corps entier.`
           : "Un retour au calme du corps entier : hanches, dos, ischios, épaules." };
+    }
+    /* routine d'une séance précise, ouverte depuis son écran : « seance:<séance> » ou « seance:<cycle>/<séance> », durée en suffixe */
+    m = key.match(/^seance:(.+?)(?::(\d+))?$/);
+    if(m){
+      const minutes = +m[2] || 10, sd = sessionById(m[1]);
+      if(!sd) return null;
+      const zones = M.zonesForSession(sd.session, sd.cycle).slice(0, 4).map(z => z.zone), title = sd.session.title.replace(/^Bonus · /, "");
+      return { key, base: "seance:" + m[1], sep: ":", minutes, sizes: [5, 10, 15], name: "Après « " + title + " »", kicker: WHEN.apres,
+        steps: M.buildRoutine({ zones, minutes, when: "apres", seed: daySeed() }), back: [title, "#/cf/s/" + m[1].split("/").map(encodeURIComponent).join("/")],
+        text: zones.length ? `Composée d'après les mouvements de la séance : ${zoneNames(zones, 4).toLowerCase()}.` : "La séance ne nomme pas de mouvement reconnu : voici un retour au calme du corps entier." };
     }
     m = key.match(/^zone-([a-z]+)(?:-(\d+))?$/);
     if(m && M.AREAS[m[1]]){
@@ -106,7 +127,7 @@ const MobUI = (() => {
   function renderPosition(id){
     const p = M.get(id);
     if(!p){ location.hash = "#/mob"; return; }
-    const from = /^mob\/r\//.test(prev) ? resolve(prev.slice(6)) : null;
+    const from = /^mob\/r\//.test(prev) ? resolve(decodeURIComponent(prev.slice(6))) : null;
     const inR = M.ROUTINES.filter(r => r.steps.includes(id));
     shell(M.KINDS[p.kind], p.name, `
       <div class="mob-meta"><span>${esc(zoneNames(p.zones, 3))}</span><span>${esc(dur(p))}</span><span>${esc(M.EQUIP[p.equip])}</span><span>${esc(WHEN[p.when])}</span></div>
@@ -127,11 +148,11 @@ const MobUI = (() => {
     const min = M.minutesOf(r.steps);
     shell(r.kicker, r.name, `
       <p class="lede">${esc(r.text)}</p>
-      ${r.sizes ? `<div class="mob-chips" role="group" aria-label="Durée">${r.sizes.map(n => `<a class="mob-chip" href="#/mob/r/${r.base}-${n}" data-size="${n}"${n === r.minutes ? ' aria-current="true"' : ""}>${n} min</a>`).join("")}</div>` : ""}
+      ${r.sizes ? `<div class="mob-chips" role="group" aria-label="Durée">${r.sizes.map(n => `<a class="mob-chip" href="#/mob/r/${encodeURIComponent(r.base + (r.sep || "-") + n)}" data-size="${n}"${n === r.minutes ? ' aria-current="true"' : ""}>${n} min</a>`).join("")}</div>` : ""}
       <div class="mob-meta"><span>${min} min</span><span>${r.steps.length} positions</span><span>${equip.length ? "Matériel : " + esc(equip.join(", ")) : "Sans matériel"}</span></div>
       <ol class="mob-steps">${r.steps.map(p => `<li><a href="#/mob/p/${p.id}"><span><span class="mob-sn">${esc(p.name)}</span><span class="mob-sd">${esc(zoneNames(p.zones, 1))} · ${esc(dur(p).split(" · ")[0])}</span></span></a></li>`).join("")}</ol>
-      <a class="dbtn go mob-go" href="#/mob/go/${r.key}" data-start>Commencer · ${min} min</a>`,
-      ["Mobilité", "#/mob"]);
+      <a class="dbtn go mob-go" href="#/mob/go/${encodeURIComponent(r.key)}" data-start>Commencer · ${min} min</a>`,
+      r.back || ["Mobilité", "#/mob"]);
     bindStart();
   }
   /* le toucher qui lance le lecteur débloque le son (iOS) */
@@ -185,7 +206,7 @@ const MobUI = (() => {
     app.innerHTML = `<div class="view mob mob-play ${phase}"><div class="wrap">
       <header>
         <div class="topbar"><div class="kicker">${r.single ? esc(r.kicker) : `${esc(r.name)} · position ${part.si + 1} sur ${r.steps.length}`}</div>
-          <a class="back" id="mobquit" href="#/mob/${r.single ? "p/" + p.id : "r/" + r.key}">Arrêter</a></div>
+          <a class="back" id="mobquit" href="#/mob/${r.single ? "p/" + p.id : "r/" + encodeURIComponent(r.key)}">Arrêter</a></div>
         <h1>${esc(p.name)}</h1>
       </header>
       <main>

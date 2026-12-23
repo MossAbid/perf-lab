@@ -557,7 +557,8 @@ const CycleUI = (() => {
       <p class="lede">${minutesOf(f.s)} min, hors blocs facultatifs.</p>
       <p class="cf-bprog">${progress}</p>
       <div class="cf-blocks">${blocks}</div>
-      ${foot}`, sessBack, "cf-seance");
+      ${foot}
+      ${typeof MobUI !== "undefined" ? `<a class="cf-flink cf-mob" href="#/mob/r/${encodeURIComponent("seance:" + (cid ? cid + "/" : "") + sid)}">Mobilité après la séance · 10 min</a>` : ""}`, sessBack, "cf-seance");
 
     SS.just = null;
     app.querySelectorAll("[data-block]").forEach(btn => btn.onclick = () => {

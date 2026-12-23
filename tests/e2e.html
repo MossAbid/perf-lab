@@ -640,6 +640,17 @@
     ok("routine d'après-séance : 10 min par défaut, trois durées", n10 >= 3 && document.querySelector('[data-size="10"]').getAttribute("aria-current") === "true" && document.querySelectorAll("[data-size]").length === 3);
     await goto("mob/r/apres-5");
     ok("routine d'après-séance en 5 min : plus courte", document.querySelectorAll(".mob-steps li").length < n10 && document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true");
+    /* lien depuis une séance de la Programmation */
+    await goto("cf/s/w1s1"); await tick(100);
+    const ml = document.querySelector("a.cf-mob");
+    ok("séance : lien « Mobilité après la séance », 44 px", !!ml && /Mobilité après la séance/.test(ml.textContent) && ml.getBoundingClientRect().height >= 44);
+    ml.click(); await tick(150);
+    ok("lien de la séance : routine composée d'après elle, onglet Mobilité, retour vers la séance", /^Après « Back squat »$/.test(document.querySelector("h1").textContent) && cur().trim() === "Mobilité"
+       && document.querySelectorAll(".mob-steps li").length >= 3 && document.getElementById("mobback").getAttribute("href") === "#/cf/s/w1s1" && /quadriceps/.test(document.querySelector(".lede").textContent));
+    document.querySelector('[data-size="5"]').click(); await tick(150);
+    ok("routine de la séance : durée réglable, lecteur au bout", document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true" && /Back squat/.test(document.querySelector("h1").textContent)
+       && decodeURIComponent(document.querySelector("[data-start]").getAttribute("href")) === "#/mob/go/seance:w1s1:5");
+    await goto("mob/r/" + encodeURIComponent("seance:inconnue")); ok("routine d'une séance inconnue : retour à l'accueil Mobilité", location.hash === "#/mob");
     /* lecteur : horloge pilotée par le test */
     let T = 1e6; const realClock = MobUI.clock; MobUI.clock = () => T;
     const wlM = wl.n;

@@ -498,6 +498,7 @@ div.cf-bh{cursor:default}
 .cf-flink{align-self:flex-start;color:var(--accent);border-color:rgba(var(--cf-accent-rgb),.45)}
 .cf-links{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
 .cf-3d{background:rgba(var(--cf-accent-rgb),.14)}
+.cf-mob{display:flex;justify-content:center;margin-top:var(--sp-4)}
 /* récupération du jour (Ta semaine) : une info, jamais un réglage des charges */
 .cf-ready{margin-top:var(--sp-5);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-panel);background:var(--panel)}
 .cf-rrow{display:flex;align-items:center;gap:var(--sp-3)}
