@@ -109,11 +109,14 @@
     ok("recherche : rien trouvé, message d'aide", ids().length === 0 && el("snote").textContent.includes("Aucun mouvement"));
     act("qclear").click(); await frames(1);
     q('[data-f="zone"][data-val="tronc"]').click(); q('[data-f="only3d"]').click(); await frames(1);
-    ok("filtres : zone + « En 3D » se cumulent", ids().length >= 3 && ids().every(i => ["toes_to_bar", "hollow_hold", "plank", "front_squat", "pause_front_squat", "overhead_squat", "snatch_balance"].includes(i)) && q('[data-f="only3d"]').getAttribute("aria-pressed") === "true");
+    ok("filtres : zone + « En 3D » se cumulent", ids().length >= 3 && ids().every(i => ["toes_to_bar", "hollow_hold", "plank", "push_up", "front_squat", "pause_front_squat", "overhead_squat", "snatch_balance"].includes(i)) && q('[data-f="only3d"]').getAttribute("aria-pressed") === "true");
     q('[data-mv="toes_to_bar"]').click(); await frames(2);
     ok("un résultat animé lance la démo : nom seul, sans charge", q(".sl-exname").textContent === "Toes-to-bar" && q(".sl-exload").hidden && q('[data-mv="toes_to_bar"]').getAttribute("aria-pressed") === "true");
     q('[data-f="zone"][data-val="tronc"]').click(); q('[data-f="only3d"]').click(); await frames(1);
-    ok("mouvement sans animation ni fiche : signalé, pas de démo fausse", q('[data-mv="burpee"]').getAttribute("aria-disabled") === "true" && !q('[data-mv="burpee"] .sl-3d') && (q('[data-mv="burpee"]').click(), q(".sl-exname").textContent === "Toes-to-bar"));
+    ok("mouvement sans animation ni fiche : signalé, pas de démo fausse", q('[data-mv="bike_erg"]').getAttribute("aria-disabled") === "true" && !q('[data-mv="bike_erg"] .sl-3d') && (q('[data-mv="bike_erg"]').click(), q(".sl-exname").textContent === "Toes-to-bar"));
+    for (const [id, name] of [["push_up", "Push-up (pompe)"], ["kettlebell_swing", "Kettlebell swing"], ["ring_row", "Ring row"], ["burpee", "Burpee"], ["wall_ball", "Wall ball"]]) {
+      q('[data-mv="' + id + '"]').click(); await frames(3);
+      ok("mouvement sans barre animé : " + name, !!q('[data-mv="' + id + '"] .sl-3d') && q(".sl-exname").textContent === name && q(".sl-exload").hidden && q('[data-mv="' + id + '"]').getAttribute("aria-pressed") === "true"); }
     for (const m of ["traction", "militaire", "rowing", "curl", "t2b", "hollow", "planche", "sbalance", "ohs", "pfs", "tirage"]) { d.select(m); await frames(2); }
     ok("les 11 mouvements du prototype s'enchaînent, noms en anglais (français entre parenthèses)", q(".sl-exname").textContent === "Snatch pull (tirage d'arraché)");
     act("board").click(); await frames(2);
@@ -250,6 +253,8 @@
     await goto("cf/m/back_squat"); await tick(100);
     ok("fiche animée : « Voir en 3D »", q("a.cf-3d") && q("a.cf-3d").getAttribute("href") === "#/salle/f/back_squat");
     await goto("cf/m/wall_ball"); await tick(100);
+    ok("fiche d'un mouvement sans barre animé : « Voir en 3D »", q("a.cf-3d") && q("a.cf-3d").getAttribute("href") === "#/salle/f/wall_ball");
+    await goto("cf/m/bar_muscle_up"); await tick(100);
     ok("fiche sans animation : pas de lien 3D", !q("a.cf-3d"));
     d = await mountSalle("salle/f/back_squat");
     ok("démo depuis la fiche : retour vers la fiche, nom seul", q(".sl-hud a").getAttribute("href") === "#/cf/m/back_squat" && q(".sl-exname").textContent === "Back squat" && q(".sl-exload").hidden);

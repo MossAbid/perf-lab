@@ -53,7 +53,9 @@
     [/dead hang|scapula pull|suspension/, "hang"], [/traction|pull[- ]?up|chin[- ]over|c2b/, "pullup"],
     [/hollow/, "hollow"], [/planche|plank/, "plank"],
     [/developpe militaire|strict press|z-press|overhead press|push press/, "press"],
-    [/rowing barre|bent[- ]over row|barbell row/, "row"], [/curl barre|barbell curl/, "curl"]
+    [/rowing barre|bent[- ]over row|barbell row/, "row"], [/curl barre|barbell curl/, "curl"],
+    [/ring rows?\b/, "ringrow"], [/kettlebell swing|\bkbs\b/, "kbs"], [/wall ?balls?\b/, "wallball"], [/^burpees?(?! broad)\b/, "burpee"],
+    [/^(push[- ]?ups?|pompes?)\b/, "pushup"]   // en tête du nom : ni handstand push-up, ni scapula push-up
   ];
   /* accessoires sans barre ni rig : l'athlète reste au repos plutôt que de mimer un mouvement faux */
   const NO_3D = /elastique|band|med-?ball|wall ?ball|sled|footing|course|corde|pompe|push-?up|dead bug|bridge|step-?up|fente|wall sit|side plank|shoulder taps|rameur|skierg|burpee|carry|twist|pallof|abduction|cars\b|circles|rotation|dips?\b|bench|couche|rollout|crunch|clean/;
@@ -64,7 +66,8 @@
     if (NO_3D.test(n)) return "idle";
     return BY_ANIM[anim] || "idle";
   }
-  const LIFT_MOTION = { back_squat: "bsq", front_squat: "pfs", overhead_squat: "ohs", snatch: "pull", clean: "pull", clean_and_jerk: "pull", deadlift: "pull", strict_press: "press", push_press: "press", snatch_balance: "sbalance" };
+  const LIFT_MOTION = { back_squat: "bsq", front_squat: "pfs", overhead_squat: "ohs", snatch: "pull", clean: "pull", clean_and_jerk: "pull", deadlift: "pull", strict_press: "press", push_press: "press", snatch_balance: "sbalance",
+    push_up: "pushup", ring_row: "ringrow", kettlebell_swing: "kbs", wall_ball: "wallball", burpee: "burpee" };
 
   /* ---------- exemples du prototype ---------- */
   const DEMO = [

@@ -10,7 +10,7 @@ const C = require("../cycle.js");
 const P = require("../progression.js");
 const { makeSampleCycle } = require("./fixtures/cycle-sample.js");
 const DEFAULT_PROGRAMS = new Function(fs.readFileSync(path.join(__dirname, "..", "programs.js"), "utf8") + ";return DEFAULT_PROGRAMS")();
-const MOTIONS = ["sbalance", "ohs", "pfs", "bsq", "pull", "press", "row", "curl", "pullup", "hang", "t2b", "hollow", "plank", "idle"];
+const MOTIONS = ["sbalance", "ohs", "pfs", "bsq", "pull", "press", "row", "curl", "pullup", "hang", "t2b", "hollow", "plank", "idle", "pushup", "kbs", "wallball", "ringrow", "burpee"];
 
 let n = 0, failed = 0;
 const t = (name, fn) => { try { fn(); n++; console.log("  ✓ " + name); } catch (e) { failed++; console.error("  ✗ " + name + "\n    " + String(e.message).split("\n").slice(0, 8).join("\n    ")); } };
@@ -45,7 +45,12 @@ t("mouvements : le nom de l'exercice prime sur la clé (pas de développé pour 
   assert.equal(S.motionFor("Snatch balance", "press"), "sbalance"); assert.equal(S.motionFor("Overhead squat"), "ohs"); assert.equal(S.motionFor("Pause front squat"), "pfs");
   assert.equal(S.motionFor("Tirage snatch"), "pull"); assert.equal(S.motionFor("Toes-to-bar", "raise"), "t2b"); assert.equal(S.motionFor("Hollow hold", "hold"), "hollow");
   assert.equal(S.motionFor("Planche longue / lestée", "hold"), "plank"); assert.equal(S.motionFor("Traction stricte lestée", "pullup"), "pullup"); assert.equal(S.motionFor("Dead hang lesté", "hang"), "hang");
-  assert.equal(S.motionFor("Band dislocations (cassé en haut)", "press"), "idle"); assert.equal(S.motionFor("Wall balls", "press"), "idle"); assert.equal(S.motionFor("Footing Z2 continu", "carry"), "idle");
+  assert.equal(S.motionFor("Band dislocations (cassé en haut)", "press"), "idle"); assert.equal(S.motionFor("Sled push lourd (15-20 m)", "carry"), "idle"); assert.equal(S.motionFor("Footing Z2 continu", "carry"), "idle");
+  /* mouvements sans barre : pompe, kettlebell swing, wall ball, ring row, burpee */
+  assert.equal(S.motionFor("Wall balls", "press"), "wallball"); assert.equal(S.motionFor("Pompes (surélevées → sol → lestées)", "dip"), "pushup"); assert.equal(S.motionFor("Push-ups (pompes)"), "pushup");
+  assert.equal(S.motionFor("Ring row tempo (3″ de descente)", "row"), "ringrow"); assert.equal(S.motionFor("Kettlebell swings 16 kg"), "kbs"); assert.equal(S.motionFor("Burpees par-dessus la barre"), "burpee");
+  assert.equal(S.motionFor("Handstand push-up"), "idle"); assert.equal(S.motionFor("Scapula push-ups", "curl"), "idle"); assert.equal(S.motionFor("Burpee broad jumps (réception amortie)", "explo"), "idle");
+  assert.equal(S.motionFor("Farmer hold kettlebells 24 kg"), "idle");
   assert.equal(S.motionFor("Développé militaire"), "press"); assert.equal(S.motionFor("Rowing barre"), "row"); assert.equal(S.motionFor("Curl barre / haltères", "curl"), "curl");
 });
 
@@ -101,7 +106,7 @@ t("bloc de force ouvert depuis Ta semaine : séance et bloc retrouvés, autres b
 t("fiche mouvement → démo 3D si le mouvement est animé, sinon rien", () => {
   const cycle = makeSampleCycle("2026-11-23");
   const m = S.moveSource(cycle, "back_squat"); assert.equal(m.sessions[0].ex[0].motion, "bsq"); assert.equal(m.sessions[0].ex[0].kg, null);
-  assert.equal(S.moveSource(cycle, "wall_ball"), null); assert.equal(S.moveSource(cycle, "inconnu"), null); assert.equal(S.moveSource(null, "back_squat"), null);
+  assert.equal(S.moveSource(cycle, "wall_ball").sessions[0].ex[0].motion, "wallball"); assert.equal(S.moveSource(cycle, "wall_ball").sessions[0].ex[0].kg, null); assert.equal(S.moveSource(cycle, "inconnu"), null); assert.equal(S.moveSource(null, "back_squat"), null);
 });
 
 t("athlète personnalisé : valeurs contrôlées, défaut sûr, voyage avec le blob, le plus récent l'emporte", () => {

@@ -15,7 +15,7 @@
 import * as T from "./vendor/three.module.min.js";
 import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 import { makeMaps, disposeMaps, softDisc } from "./textures.js";
-import { createPlates, createBarbell, createBowl, createParticles } from "./gear.js";
+import { createPlates, createBarbell, createBowl, createParticles, createProps } from "./gear.js";
 import { createRoom, STATIONS, BEAM } from "./room.js";
 import { createAthlete as createProcAthlete } from "./athlete.js";
 import { createAthlete as createHeroAthlete, loadHero, heroStyles } from "./athlete3.js";
@@ -180,6 +180,7 @@ async function run(root, ctx, h) {
   applyTheme();
   await raf(); if (h.dead) return;
   const barbell = createBarbell(plates, maps, sfx); scene.add(barbell.group);
+  const props = createProps(); scene.add(props.group); bag.push(() => props.dispose());   // kettlebell, ballon, anneaux : visibles selon le mouvement
   const bowl = createBowl(); bowl.pivot.position.set(STATIONS.bowl.pos[0], .792, STATIONS.bowl.pos[2]); scene.add(bowl.pivot);
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
   /* le coin de l'athlète (écran test) : banc et sac à droite du plateau, entre le plateau et le tapis, hors du passage */
@@ -224,7 +225,9 @@ async function run(root, ctx, h) {
   const stationOf = () => info(ex).station, stationPos = () => V(STATIONS[stationOf()].pos);
   const cam = { az: Math.PI / 2, pol: Math.PI / 2 - .02, r: 5.2, target: new T.Vector3(0, 1, 0) }, goal = { az: .62, pol: 1.2, r: 4.4, target: new T.Vector3(0, 1, 0) };
   const viewStation = () => state.board ? "board" : state.pane === "bol" ? "bowl" : stationOf();
-  function goalTo(name) { const s = STATIONS[name]; goal.az = s.cam.az; goal.pol = s.cam.pol; goal.r = s.cam.r; goal.target.set(s.pos[0], s.cam.ty, s.pos[2]);
+  function goalTo(name) { const s = STATIONS[name], c = !AV && name === stationOf() && info(ex).cam || s.cam;   // certains mouvements ont leur cadrage (corps bas sous le rig, cible en hauteur)
+    goal.az = c.az; goal.pol = c.pol; goal.r = c.r; goal.target.set(s.pos[0], c.ty, s.pos[2]);
+    if (c.tyLow != null && (root.clientWidth || window.innerWidth) < 900 && !sheet.classList.contains("min")) goal.target.y = c.tyLow;   // téléphone, panneau ouvert : l'athlète en entier d'abord
     if (AV && name === stationOf()) { goal.az = .35; goal.pol = 1.45; goal.r = 4.3; goal.target.y = .86;   // éditeur : l'athlète en pied, de trois quarts face
       if (avState.tab === "tenue" && !sheet.classList.contains("min")) { const c = CAT_CAM[avState.cat]; if (c) { goal.target.y = c[0]; goal.r = c[1]; goal.az = c[2]; goal.pol = c[3]; } if (avState.back && avState.cat === "haut") goal.az += Math.PI - .5; }   // vestiaire : la caméra va sur la pièce essayée
       if (sac && avState.tab === "sac") {   // onglet Sac : l'athlète et son sac, ou le sac de près
@@ -291,19 +294,20 @@ async function run(root, ctx, h) {
     const t = exT % 1, o = MOTIONS[motion](t), S = solve(o); lastS = S;
     const breath = Math.sin(now * .0021) * .5 + .5;
     athlete.update(S, dt, breath);
-    const sp = stationPos(); athlete.group.position.copy(sp);
+    const sp = stationPos(), rot = STATIONS[stationOf()].rot || 0, rc = Math.cos(rot), rs = Math.sin(rot); athlete.group.position.copy(sp); athlete.group.rotation.y = rot;   // rot : l'athlète fait face à la cible du rig
+    props.group.position.copy(sp); props.group.rotation.y = rot; props.update(o, S);
     popT = Math.min(1, popT + dt * 3.2); const pop = popT < 1 ? lerp(.82, 1, 1 - Math.pow(1 - popT, 3)) : 1;
     const flat = 1 - smooth(seg(intro.t, .18, .82));
-    athlete.setFlat(flat, pop);
+    athlete.setFlat(flat, pop); props.group.scale.x = lerp(1, .03, flat);
     if (backPlate) { backPlate.visible = !!o.backPlate; if (o.backPlate) { const J = S.J; backPlate.position.set(0, lerp(J.P[1], J.C[1], .55) + .135, lerp(J.P[2], J.C[2], .55)); backPlate.quaternion.setFromUnitVectors(X1, tmp.set(0, Math.sin(o.phi), -Math.cos(o.phi))); } }
     /* barre : dans les mains, sinon posée devant le plateau */
     let heldY = null;
-    if (o.bar) { const g0 = athlete.joints.grip[0], g1 = athlete.joints.grip[1]; tmp.set((g0[0] + g1[0]) / 2, (g0[1] + g1[1]) / 2, (g0[2] + g1[2]) / 2).add(sp); heldY = tmp.y; } else tmp.copy(barRest);
+    if (o.bar) { const g0 = athlete.joints.grip[0], g1 = athlete.joints.grip[1]; tmp.set((g0[0] + g1[0]) / 2, (g0[1] + g1[1]) / 2, (g0[2] + g1[2]) / 2).add(sp); heldY = tmp.y; } else { tmp.copy(barRest); if ((MOTION_INFO[motion] || {}).clear) tmp.z = 1.05; }   // kettlebell : la barre posée s'écarte
     barPos.lerp(tmp, snap ? 1 : Math.min(1, dt * (o.bar && barPos.distanceToSquared(tmp) < .0004 ? 60 : 9)));
     barbell.group.position.copy(barPos); barbell.group.scale.x = lerp(1, .03, flat); barbell.step(dt, heldY != null ? barPos.y : null);
     barbell.group.visible = !(AV && !o.bar);   // éditeur : la barre posée ne masque pas les chaussures
     /* ombres de contact */
-    for (let i = 0; i < 2; i++) { const a = S.J.ankle[i], h = Math.max(0, a[1] - .07); feet[i].position.set(sp.x + a[0], sp.y + .006, sp.z + a[2] + .06); feet[i].material.opacity = .5 * Math.max(0, 1 - h / .5) * (1 - flat); feet[i].scale.setScalar(1 + h * 1.5); }
+    for (let i = 0; i < 2; i++) { const a = S.J.ankle[i], h = Math.max(0, a[1] - .07); feet[i].position.set(sp.x + a[0] * rc + (a[2] + .06) * rs, sp.y + .006, sp.z - a[0] * rs + (a[2] + .06) * rc); feet[i].material.opacity = .5 * Math.max(0, 1 - h / .5) * (1 - flat); feet[i].scale.setScalar(1 + h * 1.5); }
     bowl.step(dt, state.pane === "bol"); fx.step(dt, reduce); lightForReady(dt);
     clockAcc += dt; if (clockAcc > .2) { clockAcc = 0; room.tick(new Date(), rest ? (state.restUntil - now) / 1000 : 0); }
     const vs = viewStation(), L = room.lights; tmp2.set(STATIONS[vs].pos[0], vs === "bowl" ? .76 : .8, STATIONS[vs].pos[2]);

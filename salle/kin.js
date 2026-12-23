@@ -311,6 +311,46 @@ export const MOTIONS = {
     return { P, phi, headBend: .06, hands: pair(.13, .028, el[0] + .325), handMode: "floor", handDir: [0, 0, 1], armPole: pair(.25, -1, -.1),
       legs: "plant", ankles: pair(.09, .155, -.912), legPole: pair(0, -1, 0), footF0: [0, 0, 1], footDir: [0, -.92, .39], backPlate: true };
   },
+  /* --- sans barre : pompe, kettlebell swing, wall ball, ring row, burpee --- */
+  pushup(t) {
+    const k = t < .08 ? 0 : t < .44 ? smooth(seg(t, .08, .44)) : t < .54 ? 1 : t < .9 ? 1 - smooth(seg(t, .54, .9)) : 0;
+    const az = -.95, b = plankAt(lerp(PU.top, PU.low, k), az);
+    return { P: b.P, phi: b.phi, headBend: -.32, hands: pair(PU.hx, PU.wy, b.hz), handMode: "floor", handDir: [0, 0, 1], armPole: pair(PU.pole[0], PU.pole[1], PU.pole[2]),
+      legs: "plant", ankles: pair(.09, PU.ay, az), legPole: pair(0, -1, 0), footF0: [0, 0, 1], footPitch: PU.pitch };
+  },
+  kbs(t) {   // swing « russe » : charnière de hanche, bras tendus, kettlebell à hauteur des yeux
+    const s = .5 - .5 * Math.cos(Math.PI * 2 * t), h = 1 - smooth(seg(s, .02, .5));   // les hanches s'ouvrent pendant que le kettlebell passe devant
+    const P = hipFrom(rad(lerp(6, 13, h)), rad(lerp(80, 60, h))), phi = lerp(-.06, 1.08, h), S = shoulderYZ(P, phi, 0, 0);
+    const be = rad(lerp(-38, 112, s)), dir = [0, -Math.cos(be), Math.sin(be)], reach = armReach(B.sh - KB_GRIP) - .008;
+    return { P, phi, hands: pair(KB_GRIP, S[1] + dir[1] * reach, S[2] + dir[2] * reach), handMode: "grip", armPole: POLE.side, headBend: -phi * .55, kb: { dir }, ...planted(.17, .32) };
+  },
+  wallball(t) {
+    const b = wbBody(t), R = wbBody(WB.t0).vb, K = wbBody(WB.t1).vb, Tg = [0, WB.target[1], WB.target[2] - WB.r], held = t <= WB.t0 || t >= WB.t1;
+    let ball = b.vb;
+    if (!held) { const f = seg(t, WB.t0, WB.t1); ball = f < .42 ? v.lerp(R, Tg, 1 - Math.pow(1 - f / .42, 1.7)) : v.lerp(Tg, K, Math.pow((f - .42) / .58, 1.8)); }
+    const look = held ? smooth(seg(b.e, .2, .8)) : 1;
+    return { P: b.P, phi: b.phi, headBend: -b.phi * .6 - .3 * look, ...ballHands(b.vb), armPole: vpair(pair(.55, -1, .05), pair(.7, -.25, .6), smooth(b.e)),
+      ball, held, spin: -t * Math.PI * 2, ...planted(.17, .4, B.ankleY + .05 * b.heel, .45 * b.heel) };
+  },
+  ringrow(t) {
+    const k = t < .08 ? 0 : t < .42 ? smooth(seg(t, .08, .42)) : t < .56 ? 1 : t < .92 ? 1 - smooth(seg(t, .56, .92)) : 0;
+    const b = RR.body(lerp(RR.th0, RR.th1, k)), tgt = v.add(b.S, v.lerp(RR.v0, RR.v1, k)), G = v.mad(RR.anchor, v.norm(v.sub(tgt, RR.anchor)), RR.Lg);
+    const poleOf = sx => v.add(v.add(v.mul(b.f, -1), v.mul(b.u, -.45)), [sx * .4, 0, 0]);   // coudes vers l'arrière, près du corps
+    const pre = ik2([B.sh, b.S[1], b.S[2]], [RR.gx, G[1], G[2]], B.ua, B.fa, poleOf(1)), f = v.norm(v.sub(pre.end, pre.mid)), Xh = v.norm([0, f[2], -f[1]]);   // prise neutre : paumes face à face
+    return { P: b.P, phi: b.phi, headBend: .12, hands: pair(RR.gx, G[1], G[2]), handMode: "grip", handX: [Xh, Xh], armPole: [poleOf(-1), poleOf(1)],
+      legs: "plant", ankles: pair(.09, RR.A[1], RR.A[2]), legPole: pair(0, b.f[1], b.f[2]), footF0: [0, 0, 1], footDir: [0, .74, .67],
+      rings: { anchors: pair(RR.ax, RIG_BAR[1], RIG_BAR[2]) } };
+  },
+  burpee(t) {
+    let i = 0; while (i < BP.seq.length - 2 && t >= BP.seq[i + 1][0]) i++;
+    const a = BP.seq[i], b = BP.seq[i + 1], k = BP.ease[a[2] || "s"](seg(t, a[0], b[0])), q = {};
+    for (const n in a[1]) { const x = a[1][n], y = b[1][n]; q[n] = typeof x === "number" ? lerp(x, y, k) : x.map((c, j) => lerp(c, y[j], k)); }
+    if (a[3]) q.A[0] += a[3] * Math.sin(Math.PI * k);   // les pieds sautent d'un appui à l'autre
+    const o = { P: [0, q.P[0], q.P[1] + BP.z0], phi: q.phi, headBend: q.hb, hands: pair(q.H[0], q.H[1], q.H[2] + BP.z0), handMode: "free", fingers: q.fg, armPole: pair(q.pole[0], q.pole[1], q.pole[2]),
+      legs: "plant", ankles: pair(q.ax, q.A[0], q.A[1] + BP.z0), legPole: pair(q.lp[0], q.lp[1], q.lp[2]), footF0: [0, 0, 1], footPitch: q.pitch };
+    if (q.fl > .001) { const nat = solve(o).bones, w = smooth(q.fl); o.handDir = ["handL", "handR"].map(n => v.norm(v.lerp(nat[n].y, [0, 0, 1], w))); }   // la main se pose à plat, doigts vers l'avant
+    return o;
+  },
   /* --- repli : debout, au repos --- */
   idle(t) {
     const b = Math.sin(Math.PI * 2 * t), P = hipFrom(STAND.sig, STAND.tau), phi = .0;
@@ -338,13 +378,70 @@ function hang(k, alpha, beta) {
   return { P, phi, shrug, ...rigHands(), armPole: POLE.down, headBend: -phi * .5 + .1 * k, legs: "fk", alpha, beta, pointed: .6 };
 }
 
+/* ---------- mouvements sans barre : constantes et poses ---------- */
+/* planche sur les mains : corps droit des chevilles aux épaules, pointes de pied au sol */
+const PU = (() => {
+  const leg = B.thigh + B.shin - .002, L = leg + .46, ay = .155, hx = .25, wy = .03, lead = .07;
+  const top = wy + Math.sqrt(ARM_LEN ** 2 - (hx - B.sh) ** 2 - lead ** 2) - .005;   // épaules bras tendus, un peu en avant des poignets
+  return { leg, L, ay, hx, wy, top, low: .165, pitch: 1.17, pole: [.55, .4, -1], reachZ: Math.sqrt(L * L - (top - ay) ** 2) - lead };
+})();
+function plankAt(ys, az) {   // ys : hauteur des épaules ; az : z des chevilles
+  const th = Math.asin((ys - PU.ay) / PU.L);
+  return { P: [0, PU.ay + PU.leg * Math.sin(th), az + PU.leg * Math.cos(th)], phi: Math.PI / 2 - th, hz: az + PU.reachZ };
+}
+const KB_GRIP = .045;
+/* wall ball : ballon de 35 cm, cible à 3,05 m ; repère de l'athlète (il fait face à la cible) */
+const WB = { r: .175, target: [0, 3.01, .75], t0: .52, t1: .92 };
+function wbBody(t) {
+  const s = t < .26 ? smooth(t / .26) : t < .32 ? 1 : 1 - smooth(seg(t, .32, .5));
+  const e = t < .22 ? lerp(.55, 0, smooth(t / .22)) : t < .38 ? 0 : t < .52 ? Math.pow(seg(t, .38, .52), 1.6) : t < .66 ? lerp(1, .85, smooth(seg(t, .52, .66))) : t < .92 ? .85 : lerp(.85, .55, Math.pow(seg(t, .92, 1), 1.5));
+  const heel = Math.sin(Math.PI * seg(t, .44, .64)) ** 2;
+  const P = hipFrom(lerp(rad(6), DEEP.sig, s), lerp(rad(80), DEEP.tau, s), B.ankleY + .05 * heel), phi = lerp(.02, .44, s) - .05 * smooth(seg(e, .5, 1)), S = shoulderYZ(P, phi, 0, 0);
+  /* ballon sous le menton en bas, bras tendus en haut ; il contourne le visage par l'avant */
+  return { P, phi, s, e, heel, vb: [0, S[1] + lerp(-.03, .70, e), S[2] + lerp(.25, .18, e) + .14 * Math.sin(Math.PI * e)] };
+}
+function ballHands(Bc) {   // paumes sur les côtés et sous le ballon, doigts vers le haut
+  const hands = [], handDir = [], handX = [];
+  for (let i = 0; i < 2; i++) {
+    const n = v.norm([(i ? 1 : -1) * .76, -.55, -.34]), up = [0, 1, -.2], Y = v.norm(v.mad(up, n, -v.dot(up, n))), Pn = v.mul(n, -1);
+    hands.push(v.mad(v.mad(Bc, n, WB.r + .014), Y, -B.palm)); handDir.push(Y); handX.push(i ? v.cross(Pn, Y) : v.cross(Y, Pn));
+  }
+  return { hands, handDir, handX, handMode: "free", fingers: .16 };
+}
+/* ring row : talons au sol sous le rig, corps gainé qui pivote autour des talons, sangles de longueur fixe */
+const RR = (() => {
+  const A = [0, .085, .37], gx = .21, anchor = [0, RIG_BAR[1], RIG_BAR[2]], reach = armReach(gx - B.sh) - .003;
+  const body = th => { const u = [0, Math.sin(th), -Math.cos(th)], f = [0, Math.cos(th), Math.sin(th)]; return { u, f, P: v.mad(A, u, PU.leg), S: v.mad(A, u, PU.L), phi: th - Math.PI / 2 }; };
+  const th0 = rad(22), th1 = rad(47), b0 = body(th0), b1 = body(th1);
+  const G1 = v.add(v.mad(b1.S, b1.u, -.13), v.mul(b1.f, .15)), Lg = v.len(v.sub(G1, anchor));   // en haut : anneaux au bas de la poitrine
+  const G0 = ik2(anchor, b0.S, Lg, reach, [0, .3, 1]).mid;                                       // en bas : bras tendus
+  return { A, gx, ax: .22, anchor, body, th0, th1, Lg, v0: v.sub(G0, b0.S), v1: v.sub(G1, b1.S) };
+})();
+/* burpee : poses clés [instant, pose, courbe, saut des pieds] ; valeurs dans le plan sagittal, pieds debout en z = 0 */
+const BP = (() => {
+  const toeY = p => B.ankleY + .0727 * p, st = hipFrom(STAND.sig, STAND.tau), Ss = shoulderYZ(st, 0, 0, 0), hz = .30, az = hz - PU.reachZ;
+  const plank = ys => { const b = plankAt(ys, az); return { P: [b.P[1], b.P[2]], phi: b.phi, A: [PU.ay, az], pitch: PU.pitch, H: [PU.hx, PU.wy, hz], fl: 1, pole: PU.pole, lp: [0, -1, .12], hb: -.32, fg: .04, ax: .09 }; };
+  const up = (lift, pitch, hx, dy, hzv, phi) => { const ay = toeY(pitch) + lift; return { P: [ay + PU.leg, 0], phi, A: [ay, 0], pitch, H: [hx, ay + PU.leg + .46 + dy, hzv], fl: 0, pole: [1, .15, -.3], lp: [.12, 0, 1], hb: -.08, fg: .15, ax: .1 }; };
+  const cr = hipFrom(rad(30), rad(20), toeY(.35)), ld = hipFrom(rad(14), rad(68)), Sl = shoulderYZ(ld, .12, 0, 0);
+  const stand = { P: [st[1], st[2]], phi: 0, A: [B.ankleY, 0], pitch: 0, H: [B.sh + .085, Ss[1] - .572, Ss[2] + .03], fl: 0, pole: [-.12, 0, -1], lp: [.12, 0, 1], hb: .02, fg: .34, ax: .1 };
+  const crouch = { P: [cr[1], cr[2]], phi: 1.62, A: [toeY(.35), 0], pitch: .35, H: [PU.hx, PU.wy, hz], fl: 1, pole: [.6, .3, -1], lp: [.3, 0, 1], hb: -.55, fg: .04, ax: .1 };
+  const land = { P: [ld[1], ld[2]], phi: .12, A: [B.ankleY, 0], pitch: 0, H: [.3, Sl[1] - .36, Sl[2] + .2], fl: 0, pole: [.3, -.6, -.6], lp: [.12, 0, 1], hb: 0, fg: .25, ax: .1 };
+  const top = plank(PU.top), floor = plank(PU.low);
+  const fd = hipFrom(rad(22), rad(45), toeY(.15)), fold = { P: [fd[1], fd[2]], phi: .9, A: [toeY(.15), 0], pitch: .15, H: [PU.hx, .62, .33], fl: .35, pole: [.3, .1, -1], lp: [.2, 0, 1], hb: -.3, fg: .2, ax: .1 };   // on se plie avant de poser les mains
+  const seq = [[0, stand, "in"], [.055, fold, "out"], [.10, crouch, "s", .05], [.21, top], [.32, floor], [.36, floor], [.47, top, "s", .05], [.58, crouch, "in"], [.70, up(0, .6, .17, .5, .04, -.03), "out"], [.775, up(.15, .95, .07, .555, -.02, -.04), "in"], [.86, land, "out"], [1, stand]];
+  return { z0: .25, seq, ease: { s: smooth, in: k => k * k, out: k => 1 - (1 - k) * (1 - k) } };
+})();
+
 /* durée d'un cycle (s) et station par mouvement */
 export const MOTION_INFO = {
   sbalance: { dur: 3.8, station: "platform" }, ohs: { dur: 3.4, station: "platform" }, pfs: { dur: 4.2, station: "platform" },
   bsq: { dur: 3.4, station: "platform" }, pull: { dur: 3.2, station: "platform" }, press: { dur: 3.2, station: "platform" },
   row: { dur: 2.6, station: "platform" }, curl: { dur: 2.6, station: "platform" }, pullup: { dur: 3.4, station: "rig" },
   hang: { dur: 4.5, station: "rig" }, t2b: { dur: 2.8, station: "rig" }, hollow: { dur: 4, station: "mat" },
-  plank: { dur: 4, station: "mat" }, idle: { dur: 5, station: "platform" }
+  plank: { dur: 4, station: "mat" }, idle: { dur: 5, station: "platform" },
+  pushup: { dur: 2.6, station: "mat" }, burpee: { dur: 3.6, station: "mat" }, ringrow: { dur: 3, station: "rig", cam: { az: 1.15, pol: 1.3, r: 4.3, ty: .8 } },
+  kbs: { dur: 2.2, station: "platform", clear: true },                                   // clear : la barre posée s'écarte
+  wallball: { dur: 2.9, station: "wall", ball: WB.r, target: WB.target, cam: { az: .85, pol: 1.44, r: 4.9, ty: 1.6, tyLow: 1.05 } }                 // cible du rig, athlète tourné vers elle
 };
 
 /* ---------- mesures (tests et réglages) ---------- */

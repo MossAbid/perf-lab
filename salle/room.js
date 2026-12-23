@@ -12,6 +12,7 @@ export const STATIONS = {
   platform: { pos: [0, .04, 0], cam: { az: .62, pol: 1.2, r: 4.5, ty: 1.15 } },
   rig: { pos: [0, 0, -1.75], cam: { az: .78, pol: 1.32, r: 5.0, ty: 1.65 } },
   mat: { pos: [2.3, .025, .1], cam: { az: 1.15, pol: 1.0, r: 3.9, ty: .3 } },
+  wall: { pos: [0, .04, -.9075], rot: Math.PI, cam: { az: 1.22, pol: 1.44, r: 5.0, ty: 1.6 } },   // wall ball : sur le plateau, face à la cible du rig
   bowl: { pos: [-2.2, 0, -.6], cam: { az: -.25, pol: 1.02, r: 1.5, ty: .84 } },
   board: { pos: [-1.9, 0, -3.5], cam: { az: .12, pol: 1.38, r: 2.6, ty: 1.55 } }
 };
@@ -117,6 +118,8 @@ export function createRoom(maps, plates, opts) {
   b.add(M.chrome, cyl(.016, 1.6, 20), 0, 2.35, 0, 0, 0, Math.PI / 2).add(M.chrome, cyl(.016, 1.44, 20), 1.56, 2.35, 0, 0, 0, Math.PI / 2);
   [-.8, .8].forEach(x => b.add(M.coat, box(.03, .12, .09), x, 2.35, 0));
   [.84, 2.28].forEach(x => b.add(M.coat, box(.03, .12, .09), x, 2.35, 0));
+  /* cible de wall ball : disque à 3,05 m sur un mât, devant la traverse */
+  b.add(M.coat, box(.05, .64, .03), 0, 2.97, .0525).add(M.rubber, cyl(.23, .025, 40), 0, 3.05, .08, Math.PI / 2).add(M.steel, torus(.2, .006, 0, 8, 48), 0, 3.05, .093);
   [1.33, 1.83].forEach(x => {   // anneaux
     b.add(M.strap, box(.036, .82, .004), x, 2.26, .02).add(M.strap, box(.036, .82, .004), x, 2.26, -.02).add(M.steel, box(.05, .06, .02), x, 2.15, .026)
       .add(M.ringWood, torus(.105, .016, 0, 12, 40), x, 1.75, 0, 0, Math.PI / 2);
