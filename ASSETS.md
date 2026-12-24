@@ -30,5 +30,7 @@ Poids total de la Salle : environ 2 Mo (dont personnage stylisé homme + femme 1
 Le prototype de référence `ref/perf-lab-3d-reference.html` (three.js r128 chargé en UMD) n'est pas servi par l'app : il sert seulement de référence fonctionnelle.
 
 ## Images de la Mobilité (`img/mob/`)
-49 images `.webp` (16 cartes, 33 positions) rendues par `node tools/mob-render.mjs` à partir de l'athlète de la Salle (Quaternius « Universal Base Characters », CC0) et d'un décor généré en code. Aucune photo, aucun logo ni visuel tiers.
+- 16 cartes : images générées par IA, fournies par Moss le 24/12/2026 (personnes fictives), converties en `.webp`.
+- 33 positions (`img/mob/positions/`) : rendues par `node tools/mob-render.mjs` à partir de l'athlète de la Salle (Quaternius « Universal Base Characters », CC0) et d'un décor généré en code. Aucun logo.
+
 Pour remplacer une image : déposer un fichier du même nom dans `img/mob/` (la correspondance est dans `mob-img.js`). Noter ici l'origine et la licence de toute image venue d'ailleurs.

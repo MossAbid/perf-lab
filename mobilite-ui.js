@@ -137,7 +137,7 @@ const MobUI = (() => {
   const missing = new Set();
   document.addEventListener("error", e => { const t = e.target; if(t && t.dataset && t.dataset.mobimg){ missing.add(t.dataset.mobimg); t.remove(); } }, true);
   const ROOT = (document.currentScript && document.currentScript.src || "").replace(/[^/]*$/, "");
-  const pic = (name, icon) => `<span class="mb-pic" aria-hidden="true">${svg(I[icon || "body"], "mb-art")}${name && !missing.has(name) ? `<img src="${ROOT + IMG.dir + name}.webp" data-mobimg="${esc(name)}" alt="" decoding="async">` : ""}</span>`;
+  const pic = (name, icon) => `<span class="mb-pic" aria-hidden="true">${svg(I[icon || "body"], "mb-art")}${name && !missing.has(name) ? `<img src="${ROOT + IMG.dir + name}.webp" data-mobimg="${esc(name)}"${IMG.cadre[name] ? ` style="--cadre:${IMG.cadre[name]}"` : ""} alt="" decoding="async">` : ""}</span>`;
   const thumb = id => `<span class="mb-th">${pic(IMG.position(id))}</span>`;
   /* carte portrait et carte paysage : même matière, même dégradé, mêmes titres */
   const card = cls => o => `<a class="mb-card ${cls}" href="${o.href}"${o.attr ? " " + o.attr : ""}>${pic(o.img)}<span class="mb-cap"><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span></a>`;
