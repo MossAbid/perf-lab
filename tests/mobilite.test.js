@@ -104,6 +104,95 @@ t("routine composée : matériel respecté, zones inconnues ignorées, sans zone
   assert.ok(M.buildRoutine({ minutes: 10 }).length >= 3);
 });
 
+/* ---- parcours de protocole ---- */
+const LIB = [{ id: "back_squat", name: "Back squat", zones: ["jambes"] }, { id: "pull_up", name: "Pull-up (traction)", zones: ["dos", "bras"] }, { id: "run", name: "Run (course)", zones: ["cardio"] },
+  { id: "wall_ball", name: "Wall ball", zones: ["jambes"] }, { id: "inconnu", name: "Truc", zones: ["epaules"] }, { id: "pigeon", name: "Pigeon stretch", zones: ["mobilite", "jambes"] }];
+const D = o => Object.assign({ moves: ["back_squat"], min: 10 }, o);
+t("rubriques : routines rangées une seule fois, types connus", () => {
+  const all = Object.values(M.RUBRICS).flatMap(r => [].concat(r.essentials || [], r.classics || [], r.ready));
+  assert.equal(new Set(all).size, all.length);
+  assert.deepStrictEqual(M.ROUTINES.map(r => r.id).filter(id => !all.includes(id)), []);
+  assert.ok(Object.values(M.RUBRICS).every(r => r.kinds.every(k => M.KINDS_OF[k])));
+});
+t("mouvements → zones : par le nom, sinon par la zone de la fiche", () => {
+  assert.ok(M.zonesForMoves([LIB[1]]).slice(0, 2).includes("dorsaux"));
+  assert.ok(M.zonesForMoves([LIB[4]]).includes("epaules"));
+  assert.deepStrictEqual(M.zonesForMoves([]), []);
+});
+t("séance du jour → mouvements : sans échauffement, sans mobilité, sans doublon ; séance absente → rien", () => {
+  assert.deepStrictEqual(M.movesOfSession({ blocks: [{ kind: "warmup", moves: ["run"] }, { kind: "strength", lift: "back_squat" }, { kind: "metcon", moves: ["wall_ball", "back_squat", "absent"] }, { kind: "accessory", moves: ["pigeon"] }] }, LIB), ["back_squat", "wall_ball"]);
+  assert.deepStrictEqual(M.movesOfSession(null, LIB), []);
+});
+t("protocole : la durée choisie est remplie sans jamais être dépassée, pour chaque rubrique, type, zone et équipement", () => {
+  for (const r in M.RUBRICS) for (const k of M.RUBRICS[r].kinds) for (const { min } of M.TIMES) for (const a of Object.keys(M.AREAS)) for (const have of [undefined, []]) for (let seed = 0; seed < 4; seed++) {
+    if (r === "activation" && a === "calme") continue;
+    const s = M.buildProtocol(r, k, k === "zones" ? { zones: [a], min, have } : D({ min, have, focus: a }), LIB, seed), where = [r, k, min, a, have, seed].join(" ");
+    assert.ok(s.length, where); assert.ok(M.totalSec(s) <= min * 60, where); assert.ok(M.totalSec(s) >= min * 60 * (min > 3 ? .8 : .5), where + " : " + M.totalSec(s));
+    assert.equal(new Set(ids(s)).size, s.length, where);
+  }
+});
+t("protocole : la durée et les mouvements changent la routine", () => {
+  const b = o => ids(M.buildProtocol("recuperation", "crossfit", D(o), LIB, 2));
+  assert.ok(b({ min: 3 }).length < b({ min: 10 }).length && b({ min: 10 }).length < b({ min: 15 }).length);
+  assert.notDeepStrictEqual(b({}), b({ moves: ["pull_up"] }));
+});
+t("protocole : chaque équipement retiré disparaît, et chacun sert à quelque chose", () => {
+  M.GEAR.forEach(([g]) => { const have = M.GEAR.map(x => x[0]).filter(x => x !== g);
+    assert.ok(M.POSITIONS.some(p => p.equip === g || (p.alt || []).includes(g)), g + " ne sert à aucune position");
+    for (let seed = 0; seed < 5; seed++) assert.ok(M.buildProtocol("quotidien", "zones", { zones: ["epaules", "dos"], min: 15, have }, LIB, seed).every(p => p.equip !== g || (p.alt || []).some(a => have.includes(a))), g);
+  });
+  const only = have => M.buildProtocol("activation", "zones", { zones: ["epaules"], min: 15, have }, LIB, 1).some(p => p.id === "band_pass_through");
+  assert.ok(only(["elastique"]) && only(["baton"]) && !only([]), "tube ou élastique : l'un des deux suffit");
+});
+t("protocole : activation en mouvement et courte, récupération tenue ; le focus passe devant", () => {
+  const part = (l, ks) => l.filter(p => ks.includes(p.kind)).length / l.length;
+  for (let seed = 0; seed < 6; seed++) {
+    const a = M.buildProtocol("activation", "crossfit", D(), LIB, seed), r = M.buildProtocol("recuperation", "crossfit", D(), LIB, seed);
+    assert.ok(part(a, ["mobilisation"]) > .5 && a.every(p => p.sec <= 60 && p.when !== "apres"), "activation " + ids(a));
+    assert.ok(part(r, ["etirement", "automassage", "respiration"]) > .7 && r.every(p => p.when !== "avant"), "récupération " + ids(r));
+    assert.ok(M.buildProtocol("recuperation", "crossfit", D({ focus: "poignets" }), LIB, seed)[0].zones.includes("poignets"));
+  }
+  assert.equal(M.get("couch_stretch").sec, 60, "les données d'origine ne bougent pas");
+});
+t("recherche de positions : accents, faute de frappe, plusieurs mots, filtres", () => {
+  const f = (q, o) => ids(M.searchPositions(q, o));
+  assert.ok(f("epaule").includes("wall_slide") && f("coutch").includes("couch_stretch"));
+  assert.deepStrictEqual(f("rouleau mollet"), ["calf_roll"]);
+  assert.deepStrictEqual(f("zzzz"), []);
+  assert.equal(f("").length, M.POSITIONS.length);
+  assert.ok(M.searchPositions("", { equip: "aucun" }).every(p => !p.equip) && f("", { equip: "elastique" }).includes("band_pass_through"));
+  assert.ok(M.searchPositions("", { area: "dos", kind: "etirement" }).every(p => p.kind === "etirement"));
+});
+
+/* ---- favoris et protocoles personnels ---- */
+t("favoris : ajout, retrait, position inconnue refusée, journal gardé", () => {
+  const s0 = { v: 1, log: [{ d: "2026-12-20", r: "dos", n: "Dos", min: 6 }] };   // données d'avant la v50
+  let s = M.toggleFav(s0, "pigeon"); assert.deepStrictEqual(s.fav, ["pigeon"]); assert.equal(s.log.length, 1);
+  assert.deepStrictEqual(M.toggleFav(s, "pas_la").fav, ["pigeon"]);
+  assert.deepStrictEqual(M.toggleFav(s, "pigeon").fav, []); assert.equal(s0.fav, undefined, "l'objet d'origine ne change pas");
+  s = M.addEntry(s, { d: "2026-12-23", r: "soir", n: "Avant de dormir", min: 7 }); assert.deepStrictEqual(s.fav, ["pigeon"], "terminer une routine garde les favoris");
+});
+t("protocoles : créer, modifier, supprimer ; données abîmées tolérées", () => {
+  let r = M.saveProto(null, { name: "  Soir   calme ", steps: ["pigeon", "frog", "absent"] }, 1e12); const id = r.id;
+  assert.deepStrictEqual(r.store.protos, [{ id, name: "Soir calme", steps: ["pigeon", "frog"] }]);
+  r = M.saveProto(r.store, { id, name: "", steps: ["frog"] }); assert.deepStrictEqual(r.store.protos, [{ id, name: "Sans nom", steps: ["frog"] }]);
+  assert.equal(M.saveProto(r.store, { name: "Vide", steps: [] }).id, null);
+  assert.deepStrictEqual(M.removeProto(r.store, id).protos, []);
+  const n = M.norm({ fav: "x", protos: [null, { id: "<b>", steps: ["frog"] }, { id: "ok", steps: ["frog"] }], log: null });
+  assert.deepStrictEqual([n.fav, n.log, n.protos.map(p => p.id)], [[], [], ["ok"]]);
+});
+
+/* ---- images ---- */
+t("images : chaque emplacement a son fichier, et le service worker les connaît toutes", () => {
+  const fs = require("fs"), root = path.join(__dirname, ".."), g = {}; new Function("window", fs.readFileSync(path.join(root, "mob-img.js"), "utf8"))(g);
+  const I = g.MOB_IMG, leaf = o => Object.values(o).flatMap(v => typeof v === "string" ? [v] : leaf(v));
+  const names = leaf([I.accueil, I.sport, I.carte, I.routine]).concat(M.POSITIONS.map(p => I.position(p.id))), sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  names.forEach(n => { assert.ok(fs.existsSync(path.join(root, I.dir, n + ".webp")), n + ".webp absent"); assert.ok(sw.includes(n.replace("positions/", "")), n + " hors du service worker"); });
+  assert.ok(Object.values(I.zone).every(M.get));
+  const size = names.reduce((a, n) => a + fs.statSync(path.join(root, I.dir, n + ".webp")).size, 0);
+  assert.ok(size < 4e6, "images trop lourdes pour l'installation hors ligne : " + size);
+});
+
 /* ---- journal ---- */
 t("journal : une entrée par routine terminée, bilan des 7 derniers jours", () => {
   let s = M.addEntry(null, { d: "2026-12-20", r: "hanches", n: "Hanches", min: 8 });

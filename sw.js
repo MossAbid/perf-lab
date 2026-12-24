@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v49";
+const CACHE = "perflab-v50";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -17,6 +17,7 @@ const SHELL = [
   "./cyclestore.js",
   "./cycle-ui.js",
   "./mobilite.js",
+  "./mob-img.js",
   "./mobilite-ui.js",
   "./salle-data.js",
   "./salle/salle.css",
@@ -62,13 +63,18 @@ const SHELL = [
   "./fonts/zen-kaku-gothic-new-700-latin-ext.woff2"
 ];
 
+/* images de Mobilité : en cache dès l'installation, mais une image retirée de img/mob/ ne bloque jamais la mise à jour */
+const MOB = "accueil-quotidien accueil-activation accueil-recuperation accueil-bibliotheque sport-crossfit sport-hyrox sport-haltero quotidien-flow quotidien-zones essentiel-crossfit essentiel-hyrox flow-bureau flow-reveil flow-sommeil activation-zones recuperation-zones".split(" ")
+  .concat("ankle_knee_to_wall calf_wall_stretch calf_roll couch_stretch half_kneeling_hip quad_roll low_lunge_rotation hamstring_floss standing_hamstring_fold elephant_walk pigeon figure_four ninety_ninety frog cossack deep_squat_hold child_pose supine_twist cat_cow thoracic_opener thread_the_needle lat_box_stretch dead_hang wall_slide doorway_pec_stretch sleeper_stretch band_pass_through puppy_pose wrist_rocks forearm_stretch neck_side_stretch legs_up_breathing crocodile_breathing".split(" ").map(id=>"positions/"+id))
+  .map(n=>"./img/mob/"+n+".webp");
+
 self.addEventListener("install", e=>{
   // relue sur le réseau (cache: reload) : sinon le cache HTTP de GitHub Pages (max-age 600)
   // rangerait l'ancienne version de la coque sous le nouveau nom de cache
   e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>fetch(u, { cache:"reload" }).then(r=>{
     if(!r.ok) throw new Error(u+" : "+r.status);
     return c.put(u, r);
-  })))).then(()=>self.skipWaiting()));
+  }))).then(()=>Promise.all(MOB.map(u=>fetch(u, { cache:"reload" }).then(r=>r.ok && c.put(u, r)).catch(()=>{}))))).then(()=>self.skipWaiting()));
 });
 
 self.addEventListener("activate", e=>{
@@ -109,6 +115,14 @@ self.addEventListener("fetch", e=>{
       Promise.race([net, late]).catch(()=> caches.match(req).then(r=> r ||
         net.catch(()=> caches.match("./index.html"))))
     );
+    return;
+  }
+
+  // Images de Mobilité : la copie en cache tout de suite, le réseau la rafraîchit derrière (une image remplacée arrive à l'ouverture suivante).
+  if(sameOrigin && url.pathname.includes("/img/mob/")){
+    const net = fetch(req.url, { cache:"no-cache" });
+    e.waitUntil(store(req, net));
+    e.respondWith(caches.match(req).then(cached=> cached || net));
     return;
   }
 

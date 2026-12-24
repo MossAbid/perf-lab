@@ -378,6 +378,16 @@ t("mobilité : journal par profil, aller-retour export → import, ancien backup
   b.Backend.importProfilesDoc({ schema: "perflab-profiles-v1", profiles: [{ id: "moss", name: "Moss", programs: [], progress: {}, weeks: {}, progression: {}, log: [] }] });
   assert.deepStrictEqual(b.Backend.getMob(), MOB_SAMPLE, "un ancien backup n'efface pas le journal");
 });
+t("mobilité : favoris et protocoles dans la sauvegarde ; une sauvegarde d'avant la v50 ne les efface pas", async () => {
+  const FULL = Object.assign({}, MOB_SAMPLE, { fav: ["pigeon"], protos: [{ id: "p1", name: "Soir", steps: ["frog"] }] });
+  const a = boot(); await a.Backend.init(); await a.Backend.loadAll(); await a.Backend.saveMob(FULL);
+  const doc = JSON.parse(JSON.stringify(a.Backend.exportAll()));
+  const b = boot(); await b.Backend.init(); await b.Backend.loadAll(); b.Backend.importProfilesDoc(doc);
+  assert.deepStrictEqual(b.Backend.getMob(), FULL);
+  doc.profiles.find(p => p.id === "moss").mob = { v: 1, log: [] };
+  b.Backend.importProfilesDoc(doc);
+  assert.deepStrictEqual(b.Backend.getMob(), Object.assign({}, FULL, { log: [] }));
+});
 t("CLOUD : le journal de mobilité transite par la table 'state' (clé 'mob')", async () => {
   const store = { programs: [], progress: [], state: [] };
   const { Backend } = bootCloud(store, { user: { id: "u1", email: "t@t.com" } });

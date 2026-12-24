@@ -124,7 +124,7 @@ const Backend = (() => {
   function getMicro(){ return readLS(K("micro"), null); }
   async function saveMicro(m){ writeLS(K("micro"), m); await syncState("micro", m); }
 
-  /* ---- mobilité : journal des routines terminées { v, log } (mobilite.js) — par profil ---- */
+  /* ---- mobilité : { v, log, fav, protos } — journal, favoris, protocoles personnels (mobilite.js) — par profil ---- */
   function getMob(){ return readLS(K("mob"), null); }
   async function saveMob(m){ writeLS(K("mob"), m); await syncState("mob", m); }
 

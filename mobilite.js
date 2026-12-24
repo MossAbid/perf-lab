@@ -5,7 +5,8 @@
 
    Une position :  id, name, zones (la première est la principale), kind, sides (1, ou 2 : un passage
    par côté), sec (durée d'un passage), equip, when ("avant" : mobilisation en mouvement, "apres" :
-   position tenue, "tous"), setup (mise en place), cues (points clés), avoid (à éviter).
+   position tenue, "tous"), setup (mise en place), cues (points clés), avoid (à éviter),
+   alt (matériel qui remplace equip).
    ====================================================================================== */
 (function (root) {
   "use strict";
@@ -26,7 +27,7 @@
     calme: { name: "Retour au calme", zones: ["souffle"] }
   };
   const KINDS = { etirement: "Étirement tenu", mobilisation: "Mobilisation", automassage: "Auto-massage", respiration: "Respiration" };
-  const EQUIP = { "": "Sans matériel", mur: "Un mur", rouleau: "Rouleau", balle: "Balle", elastique: "Élastique", box: "Box ou banc", barre: "Barre de traction", baton: "Bâton" };
+  const EQUIP = { "": "Sans matériel", mur: "Un mur", rouleau: "Rouleau", balle: "Balle", elastique: "Élastique", box: "Box ou banc", barre: "Barre de traction", baton: "Tube PVC" };
 
   const P = (id, name, zones, kind, sides, sec, equip, when, setup, cues, avoid) =>
     ({ id, name, zones: zones.split(" "), kind, sides, sec, equip, when, setup, cues, avoid });
@@ -174,11 +175,12 @@
       ["Inspire par le nez : le ventre pousse dans le sol, le bas du dos se soulève.", "Expire deux fois plus longtemps que l'inspiration.", "Laisse le corps s'alourdir à chaque cycle."],
       "Respirer dans le haut de la poitrine.")
   ];
+  POSITIONS.find(p => p.id === "band_pass_through").alt = ["elastique"];   // bâton ou élastique : l'un des deux suffit
   const BY_ID = new Map(POSITIONS.map(p => [p.id, p]));
   const get = id => BY_ID.get(id) || null;
 
   /* ---- routines toutes faites ---- */
-  const R = (id, name, when, text, steps) => ({ id, name, when, text, steps });
+  const R = (id, name, when, text, steps) => ({ id, name, when, text, steps });   // rangées par rubrique dans RUBRICS
   const ROUTINES = [
     R("reveil", "Réveil du corps", "avant", "Sept mouvements pour dérouiller tout le corps, le matin ou avant de t'échauffer.",
       ["cat_cow", "thread_the_needle", "low_lunge_rotation", "elephant_walk", "cossack", "deep_squat_hold", "wall_slide"]),
@@ -195,8 +197,32 @@
     R("dos", "Dos", "tous", "Bas et haut du dos, en douceur.",
       ["cat_cow", "child_pose", "supine_twist", "thread_the_needle", "thoracic_opener"]),
     R("soir", "Avant de dormir", "apres", "Lent, au sol, la respiration longue.",
-      ["child_pose", "figure_four", "supine_twist", "neck_side_stretch", "legs_up_breathing"])
+      ["child_pose", "figure_four", "supine_twist", "neck_side_stretch", "legs_up_breathing"]),
+    R("bureau", "Pause au bureau", "tous", "Nuque, poitrine, poignets et hanches après des heures assis.",
+      ["neck_side_stretch", "doorway_pec_stretch", "forearm_stretch", "half_kneeling_hip", "standing_hamstring_fold"]),
+    R("essentiel-crossfit", "CrossFit", "tous", "Chevilles, hanches, haut du dos et épaules : l'entretien de fond, les jours sans séance.",
+      ["ankle_knee_to_wall", "deep_squat_hold", "half_kneeling_hip", "thread_the_needle", "puppy_pose"]),
+    R("essentiel-hyrox", "Hyrox", "tous", "Mollets, ischios, hanches et dorsaux : ce que la course et les ateliers raidissent.",
+      ["calf_wall_stretch", "hamstring_floss", "half_kneeling_hip", "pigeon", "child_pose"])
   ];
+
+  /* ---- rubriques : le même gabarit pour toutes. style : ce que la composition privilégie ;
+     classics et ready : routines toutes faites, en cartes puis en liste ---- */
+  const RUBRICS = {
+    quotidien: { name: "Quotidien", sub: "À la maison", when: "tous", style: "doux", kinds: ["flow", "zones"], essentials: ["essentiel-crossfit", "essentiel-hyrox"], classics: ["bureau", "reveil", "soir"], ready: ["hanches", "dos"] },
+    activation: { name: "Activation", sub: "Avant l'entraînement", when: "avant", style: "dynamique", kinds: ["crossfit", "hyrox", "haltero", "zones"], ready: ["avant", "avant-squat", "avant-overhead"] },
+    recuperation: { name: "Récupération", sub: "Après l'entraînement", when: "apres", style: "tenu", kinds: ["crossfit", "hyrox", "haltero", "zones"], ready: ["apres", "apres-jambes", "apres-haut"] }
+  };
+  /* disciplines : zones ajoutées après celles des mouvements, et mouvements proposés avant toute recherche */
+  const SPORTS = {
+    crossfit: { name: "CrossFit", zones: ["epaules", "flechisseurs", "thoracique"], moves: ["thruster", "pull_up", "wall_ball", "kettlebell_swing", "burpee", "toes_to_bar", "back_squat", "deadlift", "handstand_push_up", "row"] },
+    hyrox: { name: "Hyrox", zones: ["mollets", "flechisseurs", "ischios"], moves: ["run", "ski_erg", "row", "wall_ball", "burpee", "reverse_lunge", "farmer_hold"] },
+    haltero: { name: "Haltérophilie", zones: ["chevilles", "thoracique", "poignets"], moves: ["snatch", "clean_and_jerk", "power_clean", "power_snatch", "front_squat", "back_squat", "overhead_squat", "push_press", "snatch_pull"] }
+  };
+  const KINDS_OF = Object.assign({ flow: { name: "Flow personnalisé", zones: ["flechisseurs", "thoracique", "ischios", "epaules"] }, zones: { name: "Par zones du corps", zones: [] } }, SPORTS);
+  const TIMES = [{ min: 3, tag: "Express" }, { min: 10 }, { min: 15 }];
+  /* le mur est toujours là ; ces cinq-là changent vraiment la composition */
+  const GEAR = [["baton", "Tube PVC"], ["box", "Box ou banc"], ["elastique", "Élastique"], ["rouleau", "Rouleau"], ["barre", "Barre de traction"]];
   const routine = id => ROUTINES.find(r => r.id === id) || null;
 
   /* ---- durées ---- */
@@ -240,28 +266,48 @@
     return Object.keys(score).sort((a, b) => score[b] - score[a] || a.localeCompare(b)).map(z => ({ zone: z, score: score[z] }));
   }
 
+  /* zones chargées par une liste de mouvements { name, zones } de la bibliothèque de la Salle : d'abord par le nom,
+     sinon par la zone du corps que la fiche annonce */
+  const BODY = { jambes: "quadriceps flechisseurs fessiers", dos: "dorsaux thoracique lombaires", epaules: "epaules thoracique", pecs: "pecs epaules", bras: "poignets epaules", tronc: "flechisseurs lombaires", cardio: "mollets flechisseurs" };
+  function zonesForMoves(moves) {
+    const score = {}, add = zs => zs.split(" ").forEach((z, i) => { score[z] = (score[z] || 0) + (i < 2 ? 2 : 1); });
+    (moves || []).forEach(m => { const t = plain(m.name), hit = LOADS.filter(([re]) => re.test(t)); if (hit.length) hit.forEach(([, zs]) => add(zs)); else (m.zones || []).slice(0, 2).forEach(z => BODY[z] && add(BODY[z])); });
+    return Object.keys(score).sort((a, b) => score[b] - score[a] || a.localeCompare(b));
+  }
+  /* mouvements d'une séance du cycle présents dans la bibliothèque (échauffement et mobilité exclus), sans doublon */
+  function movesOfSession(session, lib) {
+    const ids = [];
+    ((session && session.blocks) || []).forEach(b => { if (b.kind === "warmup") return;
+      [b.lift].concat(b.moves || []).forEach(id => { if (!id || ids.includes(id)) return; const m = lib.find(x => x.id === id); if (m && !m.zones.includes("mobilite")) ids.push(id); }); });
+    return ids;
+  }
+
   /* ---- composer une routine ----
      zones : liste ordonnée (la plus importante d'abord) ; minutes : durée visée ; when : "apres", "avant" ou "tous" ;
      seed : entier (le jour) qui fait tourner les positions d'une fois sur l'autre ; have : matériel disponible
-     (par défaut tout). On sert les zones à tour de rôle tant que le temps le permet, et une routine
+     (par défaut tout) ; style : "dynamique" (mobilisations d'abord, passages de 30 s au plus) ou "tenu" (positions
+     tenues et rouleau d'abord), sinon l'ordre de la bibliothèque. On sert les zones à tour de rôle tant que le temps le permet, et une routine
      d'après-séance d'au moins 8 minutes se termine par une respiration. */
   function buildRoutine(opt) {
     const o = opt || {}, when = o.when || "apres", seed = Math.abs(o.seed | 0), budget = Math.max(2, o.minutes || 10) * 60;
     const zones = (o.zones && o.zones.length ? o.zones : ["flechisseurs", "thoracique", "ischios", "epaules"]).filter(z => ZONES[z] && z !== "souffle");
-    const ok = p => (when === "tous" || p.when === "tous" || p.when === when) && (!o.have || p.equip === "" || o.have.includes(p.equip));
+    const ok = p => (when === "tous" || p.when === "tous" || p.when === when) && (!o.have || p.equip === "" || o.have.includes(p.equip) || (p.alt || []).some(e => o.have.includes(e)));
+    const first = o.style === "dynamique" ? ["mobilisation"] : o.style === "tenu" ? ["etirement", "automassage"] : null;
+    const LIST = o.style === "dynamique" ? POSITIONS.map(p => p.sec > 30 ? Object.assign({}, p, { sec: 30 }) : p) : POSITIONS;
     const steps = [], used = new Set();
     let left = budget;
     const cost = p => stepSec(p) + SWITCH * p.sides;
-    const breath = when === "apres" && budget >= 8 * 60 ? POSITIONS.filter(p => p.kind === "respiration" && ok(p))[seed % 2] || null : null;
+    const breath = when === "apres" && budget >= 8 * 60 ? (l => l[seed % (l.length || 1)] || null)(LIST.filter(p => p.kind === "respiration" && ok(p))) : null;
     if (breath) { left -= cost(breath); used.add(breath.id); }
     for (let pass = 0, added = true; added && pass < 6; pass++) {
       added = false;
       zones.forEach((z, zi) => {
         // la zone principale d'abord, puis les positions qui la touchent en second
-        const cand = POSITIONS.filter(p => !used.has(p.id) && ok(p) && p.kind !== "respiration" && p.zones.includes(z))
+        const cand = LIST.filter(p => !used.has(p.id) && ok(p) && p.kind !== "respiration" && p.zones.includes(z))
           .sort((a, b) => (a.zones[0] === z ? 0 : 1) - (b.zones[0] === z ? 0 : 1));
         const firsts = cand.filter(p => p.zones[0] === z), pool = firsts.length ? firsts : cand;
-        const fit = pool.filter(p => cost(p) <= left);
+        let fit = pool.filter(p => cost(p) <= left);
+        if (first) { const pref = fit.filter(p => first.includes(p.kind)), wide = cand.filter(p => first.includes(p.kind) && cost(p) <= left); fit = pref.length ? pref : wide.length ? wide : fit; }
         if (!fit.length) return;
         const p = fit[(seed + zi + pass) % fit.length];
         steps.push(p); used.add(p.id); left -= cost(p); added = true;
@@ -271,12 +317,80 @@
     return steps;
   }
 
-  /* ---- journal : { v:1, log:[{ d:"AAAA-MM-JJ", r:"clé de routine", n:"nom", min }] } ---- */
-  const emptyStore = () => ({ v: 1, log: [] });
-  function addEntry(store, entry) {
-    const s = store && Array.isArray(store.log) ? store : emptyStore();
-    return { v: 1, log: s.log.concat([{ d: entry.d, r: entry.r, n: entry.n, min: entry.min }]).slice(-400) };
+  /* ---- parcours de protocole ----
+     d = { moves: [identifiants], zones: [groupes AREAS], min, have: [matériel], focus: groupe ou "" }. Le focus passe devant,
+     puis ce que chargent les mouvements (ou les groupes choisis), puis les zones de la discipline. */
+  function protocolZones(kind, d, lib) {
+    const area = k => (AREAS[k] || { zones: [] }).zones, moves = (d.moves || []).map(id => (lib || []).find(m => m.id === id)).filter(Boolean);
+    const picked = (d.zones || []).map(area), mixed = [];
+    for (let i = 0; i < 4; i++) picked.forEach(l => { if (l[i]) mixed.push(l[i]); });   // une zone de chaque groupe à tour de rôle
+    return [...new Set(area(d.focus).concat(zonesForMoves(moves).slice(0, 5), mixed, d.zones && d.zones.length ? [] : (KINDS_OF[kind] || { zones: [] }).zones))].filter(z => z !== "souffle");
   }
+  function buildProtocol(rub, kind, d, lib, seed) {
+    const R0 = RUBRICS[rub];
+    const zones = protocolZones(kind, d, lib), opt = { minutes: d.min, when: R0.when, style: R0.style, seed, have: (d.have || GEAR.map(g => g[0])).concat("mur") };
+    if (rub !== "activation" && !zones.length) {   // « Retour au calme » seul : les respirations d'abord comptées, puis de quoi remplir le temps avant elles
+      let left = d.min * 60; const breaths = POSITIONS.filter(p => p.kind === "respiration" && (!p.equip || opt.have.includes(p.equip))).filter(p => { const c = totalSec([p]); if (c > left) return false; left -= c; return true; });
+      const rest = left < 120 ? [] : buildRoutine(Object.assign({}, opt, { zones: ["cou", "lombaires"].concat(GENERAL), minutes: left / 60, when: "avant" === R0.when ? "avant" : "tous", style: "tenu" })).filter(p => p.kind !== "respiration");
+      return stretchTo(rest.concat(breaths), d.min * 60, CAP.tenu);
+    }
+    let steps = buildRoutine(Object.assign({ zones }, opt));
+    if (totalSec(steps) < d.min * 48) steps = buildRoutine(Object.assign({ zones: [...new Set(zones.concat(GENERAL))] }, opt));   // zones demandées épuisées : le reste du corps complète
+    return stretchTo(steps, d.min * 60, CAP[R0.style]);
+  }
+  const GENERAL = ["flechisseurs", "thoracique", "ischios", "epaules", "fessiers", "chevilles", "lombaires", "dorsaux", "adducteurs", "mollets"];
+  const CAP = { dynamique: 60, tenu: 90, doux: 75 };
+  /* allonge les passages les plus courts, de 5 s en 5 s, pour tenir la durée choisie */
+  function stretchTo(steps, budget, cap) {
+    const out = steps.map(p => Object.assign({}, p));
+    for (;;) {
+      const left = budget - totalSec(out), c = out.filter(p => p.kind !== "respiration" && p.sec + 5 <= cap && 5 * p.sides <= left).sort((a, b) => a.sec - b.sec)[0];
+      if (!c) return out;
+      c.sec += 5;
+    }
+  }
+
+  /* ---- recherche d'une position : tous les mots, début de mot ou une faute de frappe ---- */
+  const near = (a, b) => {   // distance d'édition ≤ 1
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, e = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } }
+    return e + (a.length - i) + (b.length - j) <= 1;
+  };
+  const wordsOf = s => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
+  const INDEX = new Map(POSITIONS.map(p => [p.id, wordsOf([p.name, p.id.replace(/_/g, " "), p.zones.map(z => ZONES[z]).join(" "), Object.values(AREAS).filter(a => a.zones.includes(p.zones[0])).map(a => a.name).join(" "), KINDS[p.kind], EQUIP[p.equip]].join(" "))]));
+  const EMPTY = new Set(["de", "du", "des", "la", "le", "les", "un", "une", "et", "au", "aux", "pour", "d", "l"]);
+  /* f : { area, kind, equip } ; equip "" = tout, "aucun" = sans matériel */
+  function searchPositions(q, f) {
+    const o = f || {}, ws = wordsOf(q).filter(w => !EMPTY.has(w));
+    return POSITIONS.filter(p => (!o.area || p.zones.some(z => AREAS[o.area].zones.includes(z))) && (!o.kind || p.kind === o.kind)
+      && (!o.equip || (o.equip === "aucun" ? !p.equip : p.equip === o.equip || (p.alt || []).includes(o.equip)))
+      && ws.every(w => INDEX.get(p.id).some(x => x.startsWith(w) || (w.length >= 4 && (near(w, x) || (x.length > w.length && near(w, x.slice(0, w.length))))))));
+  }
+
+  /* ---- données du profil : { v:1, log:[{ d:"AAAA-MM-JJ", r:"clé de routine", n:"nom", min }],
+     fav:[identifiants], protos:[{ id, name, steps:[identifiants] }] }. fav et protos sont absents des données
+     d'avant la v50 : norm() les ajoute à la lecture. ---- */
+  const emptyStore = () => ({ v: 1, log: [], fav: [], protos: [] });
+  const cleanName = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  function norm(store) {
+    const s = store && typeof store === "object" ? store : {}, arr = x => Array.isArray(x) ? x : [];
+    const protos = arr(s.protos).filter(p => p && typeof p.id === "string" && /^[a-z0-9]+$/.test(p.id)).map(p => ({ id: p.id, name: cleanName(p.name) || "Sans nom", steps: arr(p.steps).filter(id => BY_ID.has(id)) })).filter(p => p.steps.length);
+    return Object.assign({}, s, { v: 1, log: arr(s.log), fav: [...new Set(arr(s.fav))].filter(id => BY_ID.has(id)), protos });
+  }
+  function addEntry(store, entry) {
+    const s = norm(store);
+    return Object.assign(s, { log: s.log.concat([{ d: entry.d, r: entry.r, n: entry.n, min: entry.min }]).slice(-400) });
+  }
+  function toggleFav(store, id) { const s = norm(store); return Object.assign(s, { fav: s.fav.includes(id) ? s.fav.filter(x => x !== id) : BY_ID.has(id) ? s.fav.concat(id) : s.fav }); }
+  /* crée (id absent) ou remplace un protocole ; rend { store, id } */
+  function saveProto(store, p, stamp) {
+    const s = norm(store), id = p.id || "p" + (stamp || Date.now()).toString(36), one = norm({ protos: [{ id, name: p.name, steps: p.steps }] }).protos[0];
+    if (!one) return { store: s, id: null };
+    const i = s.protos.findIndex(x => x.id === id);
+    return { store: Object.assign(s, { protos: i < 0 ? s.protos.concat(one) : s.protos.map(x => x.id === id ? one : x) }), id };
+  }
+  function removeProto(store, id) { const s = norm(store); return Object.assign(s, { protos: s.protos.filter(p => p.id !== id) }); }
   /* bilan des 7 derniers jours (aujourd'hui compris) */
   function weekSummary(store, todayISO) {
     const log = (store && store.log) || [], t = Date.parse(todayISO + "T00:00:00Z");
@@ -285,7 +399,8 @@
   }
 
   const API = { ZONES, AREAS, KINDS, EQUIP, POSITIONS, ROUTINES, SWITCH, get, routine, stepSec, totalSec, minutesOf,
-    zonesForSession, buildRoutine, emptyStore, addEntry, weekSummary };
+    RUBRICS, SPORTS, KINDS_OF, TIMES, GEAR, zonesForSession, zonesForMoves, movesOfSession, buildRoutine, protocolZones, buildProtocol, searchPositions,
+    emptyStore, norm, addEntry, toggleFav, saveProto, removeProto, weekSummary };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.PLMob = API;
 })(typeof window !== "undefined" ? window : globalThis);

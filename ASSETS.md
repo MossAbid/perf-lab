@@ -28,3 +28,7 @@ Les assets MakeHuman viennent de la version officielle 1.2.0 (`makehuman-communi
 Poids total de la Salle : environ 2 Mo (dont personnage stylisé homme + femme 1 Mo et three.js 0,8 Mo brut), sous le budget de 5 Mo du brief. Le corps MakeHuman (`salle/body/`, 2,3 Mo) reste dans le dépôt mais n'est plus téléchargé.
 
 Le prototype de référence `ref/perf-lab-3d-reference.html` (three.js r128 chargé en UMD) n'est pas servi par l'app : il sert seulement de référence fonctionnelle.
+
+## Images de la Mobilité (`img/mob/`)
+49 images `.webp` (16 cartes, 33 positions) rendues par `node tools/mob-render.mjs` à partir de l'athlète de la Salle (Quaternius « Universal Base Characters », CC0) et d'un décor généré en code. Aucune photo, aucun logo ni visuel tiers.
+Pour remplacer une image : déposer un fichier du même nom dans `img/mob/` (la correspondance est dans `mob-img.js`). Noter ici l'origine et la licence de toute image venue d'ailleurs.

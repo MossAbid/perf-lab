@@ -161,8 +161,8 @@
       if (pr.cycle)       cur.cycle       = pr.cycle;
       // salle 3D (récupération du jour, séances terminées) : même règle
       if (pr.salle)       cur.salle       = pr.salle;
-      // mobilité (journal des routines) : même règle
-      if (pr.mob)         cur.mob         = pr.mob;
+      // mobilité (journal, favoris, protocoles personnels) : même règle, clé par clé (une sauvegarde d'avant les favoris ne les efface pas)
+      if (pr.mob)         cur.mob         = Object.assign({}, cur.mob, pr.mob);
       state[id] = cur;
     });
     return state;

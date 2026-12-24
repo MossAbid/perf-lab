@@ -44,7 +44,7 @@ t("arrondis : échelle --r-* (ou cercle)", () => {
 });
 
 t("le JS ne porte aucune couleur de l'interface", () => {
-  ["app.js", "cycle-ui.js"].forEach(f => {
+  ["app.js", "cycle-ui.js", "mobilite-ui.js", "mob-img.js"].forEach(f => {
     const src = fs.readFileSync(path.join(root, f), "utf8");
     // les couleurs propres à un programme (champ accent : modèle d'exemple) sont des données, pas l'interface
     const hits = [...src.matchAll(/(\w+\s*:\s*)?["'`(]\s*#[0-9a-f]{6}\b/gi)].filter(m => !/^accent/.test(m[1] || "")).map(m => m[0]);

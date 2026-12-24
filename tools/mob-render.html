@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>Images de Mobilité</title>
+<style>html,body{margin:0;background:#555}canvas{display:block}</style>
+<!-- Rend les images fixes de l'onglet Mobilité (img/mob/) avec l'athlète de la Salle. Pilotée par tools/mob-render.mjs :
+     window.shot("position", id) ou window.shot("carte", nom) → image PNG en base64. -->
+<script type="module">
+import * as T from "../salle/vendor/three.module.min.js";
+import { RoomEnvironment } from "../salle/vendor/RoomEnvironment.js";
+import { createAthlete, loadHero } from "../salle/athlete3.js";
+import { createProps } from "../salle/gear.js";
+import { MOTIONS, solve, v } from "../salle/kin.js";
+import { POSES, CARDS } from "./mob-poses.mjs";
+await Promise.all([loadHero("m"), loadHero("f")]); await document.fonts.ready;
+const base = { render: "mixte", ink: "ton", sockH: "low", shoeType: "train" };
+const LOOKS = {
+  m: { ...base, sex: "m", hairStyle: "court", hair: "#1f1a17", skin: "#c98f68", beard: "oui", top: "tee", tee: "#e6e0d2", bottom: "short", shorts: "#2f2f2e", shoe: "#cfa25a", sole: "#edeae2", socks: "#f2f0ea" },
+  m2: { ...base, sex: "m", hairStyle: "ras", hair: "#1f1a17", skin: "#8d5b3e", beard: "non", top: "cutoff", tee: "#cfa25a", bottom: "short", shorts: "#26262a", shoe: "#edeae2", sole: "#edeae2", socks: "#f2f0ea" },
+  f: { ...base, sex: "f", hairStyle: "chignons", hair: "#1f1a17", skin: "#c98f68", top: "crop", tee: "#e6e0d2", bottom: "cuissard", shorts: "#3a3936", shoe: "#cfa25a", sole: "#edeae2", socks: "#f2f0ea" }
+};
+/* ambiances : fond, sol, lumière principale, contre-jour */
+const MOODS = {
+  encre: { bg: "#2b2a27", glow: "#5a564c", key: "#fff0dc", rim: "#cfa25a", k: 2.5 },
+  or: { bg: "#33291a", glow: "#8a6c3c", key: "#ffe6bd", rim: "#ffd28a", k: 2.6 },
+  jour: { bg: "#4d473b", glow: "#9c9079", key: "#fff4e2", rim: "#fff0d0", k: 2.5 },
+  nuit: { bg: "#20262b", glow: "#4d5e69", key: "#e6eef5", rim: "#9cc0d8", k: 2.2 }
+};
+const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.toneMapping = T.ACESFilmicToneMapping; document.body.appendChild(R.domElement);
+const env = new T.PMREMGenerator(R).fromScene(new RoomEnvironment(), .04).texture;
+const mat = (c, r, m) => new T.MeshStandardMaterial({ color: c, roughness: r == null ? .85 : r, metalness: m || 0 });
+const box = (w, h, d, m, x, y, z) => { const g = new T.Mesh(new T.BoxGeometry(w, h, d), m); g.position.set(x, y, z); g.castShadow = g.receiveShadow = true; return g; };
+const cylX = (r, l, m, x, y, z) => { const g = new T.Mesh(new T.CylinderGeometry(r, r, l, 36), m); g.rotation.z = Math.PI / 2; g.position.set(x, y, z); g.castShadow = g.receiveShadow = true; return g; };
+function prop(p, S, scene, wallC) {
+  const [k, a, b, c] = p, steel = mat(0xb9c0c6, .3, .9), wood = mat(0xb48a58, .7);
+  if (k === "wall" || k === "wallback") scene.add(box(1.5, 2.3, .06, mat(wallC, .95), 0, 1.15, a + (k === "wall" ? .03 : -.03)));
+  if (k === "post") scene.add(box(.16, 2.3, .14, mat(wallC, .95), a, 1.15, b + .02));
+  if (k === "roller") scene.add(cylX(b, .62, mat(0xcfa25a, .75), a, b, c));
+  if (k === "box") scene.add(box(.62, b, c, wood, 0, b / 2, a));
+  if (k === "stick") scene.add(cylX(.016, 1.75, mat(0xf2efe6, .5), 0, S.J.grip[0][1], S.J.grip[0][2]));
+  if (k === "rig") { scene.add(cylX(.017, 1.9, steel, 0, a, 0)); [-.95, .95].forEach(x => scene.add(box(.07, 2.5, .07, mat(0x26262a, .5, .3), x, 1.25, 0))); }
+  if (k === "barbell") { const [x, y, z] = S.pose.bar; scene.add(cylX(.014, 2.1, steel, 0, y, z)); [[.72, .225, 0xcfa25a], [.785, .225, 0x26262a], [.835, .16, 0xe6e0d2]].forEach(([dx, r, col]) => [-1, 1].forEach(s => { scene.add(cylX(r, .05, mat(col, .6), s * dx, y, z)); scene.add(cylX(.05, .054, steel, s * dx, y, z)); })); }
+}
+function build(spec) {
+  const o = { ...spec }; if (o.motion) return solve(MOTIONS[o.motion](o.t || 0));
+  const S = solve({ P: o.P, phi: o.phi, curl: o.curl || 0, headBend: o.head == null ? -o.phi * .2 : o.head, hands: o.hands, handMode: o.grip ? "grip" : "free", fingers: o.open ? .06 : undefined,
+    handDir: o.hd ? (Array.isArray(o.hd[0]) ? o.hd.map(v.norm) : o.hd) : undefined, handX: o.hx, armPole: o.ap, legs: "plant", ankles: o.feet, legPole: o.kp, footYaw: [[0, 0, 1], [0, 0, 1]] });
+  const pick = (a, i) => Array.isArray(a[0]) ? a[i] : a;
+  ["L", "R"].forEach((s, i) => { if (!o.fd) return;   // chaque pied a sa direction et sa semelle
+    const F = v.norm(pick(o.fd, i)), so = pick(o.so, i), U0 = v.mul(so, -1), U = v.norm(v.mad(U0, F, -v.dot(U0, F))), X = v.cross(U, F), A = S.bones["foot" + s].o;
+    S.bones["foot" + s] = { o: A, x: X, y: F }; S.bones["toe" + s] = { o: v.mad(v.mad(A, F, .125), U, -.05), x: X, y: F }; });
+  if (o.tilt) ["neck", "head"].forEach((n, i) => { const a = o.tilt * (i ? 1 : .5), B = S.bones[n], y = [Math.sin(a), Math.cos(a), B.y[2]]; B.y = v.norm(y); B.x = [Math.cos(a), -Math.sin(a), 0]; if (i) B.o = v.mad(S.bones.neck.o, S.bones.neck.y, .09); });
+  return S;
+}
+function render(spec, look, mood, W, H, frame) {
+  R.setSize(W, H, false); const M = MOODS[mood], scene = new T.Scene(), S = build(spec);
+  scene.environment = env; scene.environmentIntensity = .42;
+  const a = createAthlete(LOOKS[look]); a.update(S, 1, 0); scene.add(a.group);
+  if (spec.lie) { a.group.rotation.z = -Math.PI / 2; a.group.position.set(0, .24, 0); }
+  const c = spec.cam, az = c[0], pol = c[1], r = c[2] / (frame.k || 1), tg = new T.Vector3(c[3], c[4], c[5]);
+  const cam = new T.PerspectiveCamera(34, W / H, .05, 60); cam.position.set(tg.x + r * Math.sin(pol) * Math.sin(az), tg.y + r * Math.cos(pol), tg.z + r * Math.sin(pol) * Math.cos(az)); cam.lookAt(tg);
+  cam.setViewOffset(W, H, -(frame.sx || 0) * W, (frame.sy || 0) * H, W, H);
+  /* studio sans horizon : le fond est un dégradé peint, le sol ne reçoit que les ombres */
+  const glow = new T.Color(M.glow), cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), css = c => "#" + c.getHexString();
+  const lg = g.createLinearGradient(0, 0, 0, H), bg = new T.Color(M.bg); lg.addColorStop(0, css(bg.clone().multiplyScalar(.8))); lg.addColorStop(.5, css(bg)); lg.addColorStop(1, css(bg.clone().multiplyScalar(.6))); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  const cx = W * (.5 + (frame.sx || 0)), cy = H * .42, D = Math.max(W, H) * .62, rg = g.createRadialGradient(cx, cy, 0, cx, cy, D), rgb = glow.clone().convertLinearToSRGB(), rgba = o => `rgba(${[rgb.r, rgb.g, rgb.b].map(x => Math.round(x * 255)).join()},${o})`;
+  rg.addColorStop(0, rgba(.95)); rg.addColorStop(.5, rgba(.4)); rg.addColorStop(1, rgba(0)); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; scene.background = tx;
+  const fl = new T.Mesh(new T.PlaneGeometry(40, 40), new T.ShadowMaterial({ opacity: .38 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
+  if (!spec.motion && spec.cam && !spec.props?.some(p => p[0] === "rig")) { const low = spec.P && spec.P[1] < .6; if (low || spec.lie) { const mt = box(spec.lie ? 2.05 : .78, .012, spec.lie ? .78 : 2.05, mat(new T.Color(M.bg).lerp(glow, .5), .95), spec.lie ? .9 : 0, .002, 0); scene.add(mt); } }
+  const wallC = new T.Color(M.bg).lerp(glow, .7); (spec.props || []).concat(frame.props || []).forEach(p => prop(p, S, scene, wallC));
+  if (spec.motion) { const pr = createProps(); pr.update(S.pose, S); scene.add(pr.group); }
+  if (spec.props && spec.props[0][0] === "wall") { const f = new T.DirectionalLight(M.key, 1.6); f.position.set(cam.position.x, 2.4, cam.position.z - 2); f.target.position.copy(tg); scene.add(f, f.target); }
+  const side = Math.sign(Math.sin(az)) || 1, key = new T.DirectionalLight(M.key, M.k); key.position.set(cam.position.x * .5 - side * 1.6 + 1.2, 4.6, cam.position.z * .6 + 2.2); key.target.position.copy(tg); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 2.8, bottom: -2, near: .5, far: 14 }); key.shadow.bias = -.0005; key.shadow.radius = 5; scene.add(key, key.target);
+  const rim = new T.DirectionalLight(M.rim, 2.6), bk = cam.position.clone().sub(tg).setY(0).normalize(); rim.position.set(-bk.x * 3 + bk.z * 2, 3, -bk.z * 3 - bk.x * 2); rim.target.position.copy(tg); scene.add(rim, rim.target);
+  R.render(scene, cam); const url = R.domElement.toDataURL("image/png"); a.dispose(); return url;
+}
+window.shot = (kind, id, over) => {
+  if (kind === "position") { const i = Object.keys(POSES).indexOf(id); return render(POSES[id], i % 2 ? "f" : "m", "encre", 560, 560, { k: 1 }); }
+  const c = CARDS[id], spec = c.motion ? { motion: c.motion, t: c.t, cam: c.cam } : { ...POSES[c.pose], cam: c.cam || POSES[c.pose].cam };
+  if (!c.motion && c.size[0] < c.size[1]) { /* portrait : le sujet tient dans la largeur */ spec.cam = spec.cam.slice(); spec.cam[2] *= 1.28; }
+  return render(spec, c.look, c.mood, c.size[0], c.size[1], c);
+};
+for (let i = 0; i < 6; i++) { window.shot("position", "cat_cow"); await new Promise(r => setTimeout(r, 60)); }
+window.LISTS = { position: Object.keys(POSES), carte: Object.keys(CARDS) };
+document.title = "prêt";
+</script>

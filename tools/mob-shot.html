@@ -1,0 +1,8 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#191917"><title>Contrôle Mobilité</title>
+<!-- La vraie app, en local, avec le cycle d'exemple : tools/mob-shot.html?theme=light&prof=souad#/mob (données de test seulement). -->
+<script>const Q = new URLSearchParams(location.search); localStorage.clear(); sessionStorage.clear(); if (Q.get("theme")) { localStorage.setItem("perflab.theme", Q.get("theme")); document.documentElement.dataset.theme = Q.get("theme"); }</script>
+<link rel="stylesheet" href="../app.css"></head><body><div id="app"></div>
+<script src="../config.js"></script><script>window.CONFIG.CYCLE_SUPABASE_URL = ""; window.CONFIG.CYCLE_SUPABASE_ANON_KEY = "";</script>
+<script src="../programs.js"></script><script src="../progression.js"></script><script src="../cycle.js"></script><script src="../backend.js"></script><script src="../cyclestore.js"></script>
+<script src="../tests/fixtures/cycle-sample.js"></script><script src="../mobilite.js"></script><script src="../mob-img.js"></script><script src="../mobilite-ui.js"></script><script src="../cycle-ui.js"></script><script src="../app.js"></script>
+</body></html>

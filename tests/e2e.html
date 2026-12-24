@@ -40,6 +40,7 @@
 <script src="../cyclestore.js"></script>
 <script src="fixtures/cycle-sample.js"></script>
 <script src="../mobilite.js"></script>
+<script src="../mob-img.js"></script>
 <script src="../mobilite-ui.js"></script>
 <script src="../cycle-ui.js"></script>
 <script src="../app.js"></script>
@@ -609,46 +610,115 @@
     toast("test"); await tick(50);
     ok("le toast reste au-dessus de la barre", document.getElementById("toast").getBoundingClientRect().bottom <= tb.getBoundingClientRect().top);
     await goto("cf"); ok("Programmation : onglet Entraînement actif", cur().trim() === "Entraînement");
-    /* ---- Mobilité : accueil, fiche, routine, lecteur guidé ---- */
-    await goto("mob");
-    ok("Mobilité : écran et onglet actif", document.querySelector("h1").textContent === "Mobilité" && cur().trim() === "Mobilité");
-    ok("Mobilité : routines toutes faites et positions listées", document.querySelectorAll("[data-routine]").length === PLMob.ROUTINES.length
-       && document.querySelectorAll("#moblist .card").length === PLMob.POSITIONS.length && /Couch stretch/.test(document.getElementById("moblist").textContent));
-    ok("Mobilité : routine d'après-séance proposée, tirée de la séance du cycle", /Après ta séance/.test(document.querySelector("[data-apres]").textContent)
-       && /Composée d'après «/.test(document.querySelector("[data-apres]").textContent));
-    ok("Mobilité : bilan vide annoncé", /Aucune routine/.test(document.querySelector(".mob-bilan").textContent));
-    document.querySelector('[data-area="hanches"]').click(); await tick();
-    const nH = document.querySelectorAll("#moblist .card").length;
-    ok("Mobilité : filtre par zone (Hanches), état annoncé, routine de la zone proposée", nH > 3 && nH < PLMob.POSITIONS.length && document.getElementById("mobcount").textContent === String(nH)
-       && document.querySelector('[data-area="hanches"]').getAttribute("aria-pressed") === "true" && !!document.querySelector('a[href="#/mob/r/zone-hanches"]')
-       && !document.querySelector('#moblist [data-pos="wrist_rocks"]') && !!document.querySelector('#moblist [data-pos="pigeon"]'));
-    ok("Mobilité : filtres assez grands pour le pouce (44 px)", [...document.querySelectorAll(".mob-chip")].every(b => b.getBoundingClientRect().height >= 44));
-    document.querySelector('[data-area=""]').click(); await tick();
+    /* ---- Mobilité : accueil, rubriques, parcours, bibliothèque, fiche, routine, lecteur guidé ---- */
+    const q$ = x => document.querySelector(x), qa = x => [...document.querySelectorAll(x)], h1 = () => q$("h1").textContent, big = l => l.length > 0 && l.every(b => { const r = b.getBoundingClientRect(); return r.height > 43.99 && r.width > 43.99; });   /* 43,99 : l'animation d'entrée arrondit 44 à 43,999996 */
+   
+    const until = async f => { for (let i = 0; i < 60 && !f(); i++) await tick(50); return !!f(); }, back = () => q$("#mobback").getAttribute("href");
+    await goto("mob"); await tick(100);
+    ok("Mobilité : salutation, quatre cartes dans l'ordre, onglet actif", h1() === "Bonjour, Moss" && cur().trim() === "Mobilité" && qa(".mb-big [data-rub]").map(x => x.dataset.rub).join() === "quotidien,activation,recuperation,biblio");
+    ok("Mobilité : le nombre de positions affiché est le vrai", q$('[data-rub="biblio"] small').textContent === PLMob.POSITIONS.length + " positions");
+    ok("Mobilité : première carte centrée, la suivante dépasse et elle est un peu moins haute", (() => { const c = qa(".mb-big>*").map(x => x.getBoundingClientRect()); return Math.abs(c[0].left + c[0].width / 2 - q$(".mb-big").getBoundingClientRect().left - q$(".mb-big").clientWidth / 2) < 3 && c[1].left < q$(".mb-big").getBoundingClientRect().right && c[1].height < c[0].height; })());
+    ok("Mobilité : pagination, un seul point actif et allongé", qa(".mb-dots i").length === 4 && qa(".mb-dots .on").length === 1 && q$(".mb-dots .on").getBoundingClientRect().width > 15);
+    q$(".mb-big").scrollLeft = 5000; await until(() => qa(".mb-dots i")[3].classList.contains("on"));
+    ok("Mobilité : faire défiler déplace le point actif", qa(".mb-dots i")[3].classList.contains("on"));
+    ok("Mobilité : bilan vide annoncé", /Aucune routine/.test(q$(".mb-bilan").textContent));
+    /* rubriques : même gabarit, toutes les routines rangées */
+    const seen = new Set(), shape = {};
+    for (const r of ["quotidien", "activation", "recuperation"]) { await goto("mob/" + r); qa("[data-routine]").forEach(x => seen.add(x.dataset.routine));
+      shape[r] = qa("main>*").map(x => x.className).join("|"); ok("rubrique " + r + " : titre, retour vers la Mobilité, cibles de 44 px", h1() === PLMob.RUBRICS[r].name && back() === "#/mob" && big(qa(".mob a"))); }
+    ok("Activation et Récupération : gabarit identique, trois disciplines et les zones", shape.activation === shape.recuperation && qa("[data-kind]").map(x => x.dataset.kind).join() === "crossfit,hyrox,haltero,zones");
+    ok("rubriques : chaque routine toute faite est rangée quelque part", PLMob.ROUTINES.every(r => seen.has(r.id)) && seen.has("apres") && seen.has("avant"));
+    /* images : un fichier absent laisse la composition graphique, sans image cassée */
+    const im = q$(".mb-pic img"); im.src = "../img/mob/absente.webp"; await until(() => !im.isConnected);
+    ok("image absente : retirée, la composition graphique reste", !im.isConnected && !!q$(".mb-pic .mb-art"));
+    /* parcours complet */
+    await goto("mob/c/activation/crossfit/1"); await until(() => q$("#mobadd"));
+    ok("parcours, étape 1 : vide, aide affichée, « Suivant » désactivé, séance du jour proposée", !!q$(".mb-help") && q$("#mobnextstep").disabled && /Back squat/.test(q$("#mobfill").textContent) && back() === "#/mob/activation" && qa(".mb-pill.on").length === 0);
+    q$("#mobadd").click(); await tick(100);
+    const find = async v => { const i = q$("#mobq"); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); await tick(20); };
+    ok("feuille de recherche : dialogue nommé, champ de 16 px actif, suggestions de la discipline, fond inerte", q$(".mb-panel").getAttribute("aria-modal") === "true" && document.activeElement.id === "mobq" && getComputedStyle(q$("#mobq")).fontSize === "16px" && qa("[data-add]").length > 5 && document.getElementById("app").inert);
+    await find("tracton"); ok("feuille de recherche : tolère une faute de frappe", !!q$('[data-add="pull_up"]') && big(qa("[data-add]")));
+    q$('[data-add="pull_up"]').click(); ok("feuille de recherche : « + » devient coché", q$('[data-add="pull_up"]').getAttribute("aria-pressed") === "true");
+    q$(".mb-find [data-clear]").click(); ok("feuille de recherche : effacer vide le champ et garde le focus", q$("#mobq").value === "" && document.activeElement.id === "mobq");
+    await find("xqzwv"); ok("feuille de recherche : aucun résultat annoncé", qa("[data-add]").length === 0 && /Aucun/.test(q$("#mobnote").textContent));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await tick();
+    ok("Échap ferme la feuille, le mouvement est dans la liste, la page redevient active", !q$("#mobsheet") && !document.getElementById("app").inert && !!q$('[data-move="pull_up"]') && !q$("#mobnextstep").disabled && qa(".mb-pill.on").length === 1);
+    q$("#mobfill").click(); await tick();
+    ok("reprendre la séance du jour : ses mouvements s'ajoutent sans doublon", qa("[data-move]").map(x => x.dataset.move).join() === "pull_up,back_squat,wall_ball" && !q$("#mobfill"));
+    q$('[data-del="wall_ball"]').click(); await tick(); ok("retirer un mouvement", !q$('[data-move="wall_ball"]') && qa("[data-move]").length === 2);
+    q$("#mobnextstep").click(); await tick(100);
+    ok("étape 2 : 3, 10 et 15 min, format express signalé", qa("[data-min]").map(x => x.dataset.min).join() === "3,10,15" && !!q$(".mb-badge") && back() === "#/mob/c/activation/crossfit/1");
+    q$('[data-min="10"]').click(); await tick(100);
+    ok("étape 3 : tout l'équipement coché au départ, deux pastilles allumées", qa("[data-tile]").length === PLMob.GEAR.length && qa('[data-tile][aria-pressed="true"]').length === PLMob.GEAR.length && qa(".mb-pill.on").length === 2);
+    ["box", "barre", "rouleau"].forEach(k => q$('[data-tile="' + k + '"]').click()); await tick();
+    q$("#mobnextstep").click(); await tick(100);
+    const recap = q$(".mb-recap").textContent, sids = () => qa("#mobsteps [data-pos]").map(x => x.dataset.pos);
+    ok("récapitulatif : mouvements, temps, équipement, focus", /Pull-up/.test(recap) && /Back squat/.test(recap) && /10 min/.test(recap) && /Tube PVC/.test(recap) && !/Rouleau/.test(recap) && /Équilibré/.test(recap));
+    ok("récapitulatif : aucune position ne demande l'équipement retiré", sids().length >= 3 && sids().every(id => !["box", "barre", "rouleau"].includes(PLMob.get(id).equip)));
+    const before = sids().join();
+    q$("#mobfocus").click(); await tick(); q$('[data-focus="poignets"]').click(); await tick();
+    ok("focus de mobilité : la zone choisie passe devant", /Poignets/.test(q$(".mb-recap").textContent) && PLMob.get(sids()[0]).zones.includes("poignets") && sids().join() !== before);
+    await goto(back().slice(2)); await goto(back().slice(2)); await goto(back().slice(2));
+    ok("retour étape par étape jusqu'à la première, choix gardés", /\/1$/.test(location.hash) && qa("[data-move]").length === 2);
+    await goto("mob/c/activation/crossfit/4"); q$("[data-start]").click(); await tick(150);
+    ok("« C'est parti » lance le lecteur, « arrêter » ramène au récapitulatif", !!MobUI.state() && MobUI.state().phase === "prep" && back() === "#/mob/c/activation/crossfit/4");
+    await goto("mob/c/recuperation/hyrox/3"); await until(() => /\/1$/.test(location.hash));
+    ok("étape ouverte sans les précédentes : on revient à la première", location.hash === "#/mob/c/recuperation/hyrox/1");
+    await goto("mob/c/recuperation/zones/1"); ok("par zones : rien de choisi, « Suivant » désactivé", q$("#mobnextstep").disabled);
+    q$('[data-tile="dos"]').click(); await tick(); q$("#mobnextstep").click(); await tick(100); q$('[data-min="3"]').click(); await tick(100); q$("#mobnextstep").click(); await tick(100);
+    ok("par zones : récapitulatif sur la zone choisie", /Dos/.test(q$(".mb-recap").textContent) && sids().length >= 1 && PLMob.AREAS.dos.zones.some(z => PLMob.get(sids()[0]).zones.includes(z)));
+    await goto("mob/c/quotidien/flow/1"); ok("flow personnalisé : équilibré par défaut, on peut avancer", q$('[data-tile="tout"]').getAttribute("aria-pressed") === "true" && !q$("#mobnextstep").disabled);
+    /* bibliothèque */
+    await goto("mob/biblio");
+    ok("bibliothèque : deux tuiles à compteur et toutes les positions", q$("[data-fav] small").textContent === "0" && q$("[data-protos] small").textContent === "0" && qa("#moblist [data-pos]").length === PLMob.POSITIONS.length && big(qa(".mob a,.mob button:not([hidden])")));
+    q$("#mobfilter").click(); await tick(); ok("filtres : cibles de 44 px de haut", qa(".mb-chip").every(b => b.getBoundingClientRect().height > 43.99));
+    q$('[data-farea="hanches"]').click(); q$(".mb-sh [data-close]").click(); await tick();
+    const nH = qa("#moblist [data-pos]").length;
+    ok("filtre par zone : compteur juste, filtre signalé", nH > 3 && nH < PLMob.POSITIONS.length && q$("#mobcount").textContent === String(nH) && /1 actif/.test(q$("#mobfilter").getAttribute("aria-label")) && !q$('[data-pos="wrist_rocks"]') && !!q$('[data-pos="pigeon"]'));
+    const ms = q$("#mobsearch"); ms.value = "zzzz"; ms.dispatchEvent(new Event("input")); ok("recherche sans résultat : message et remise à zéro", !!q$("#mobnone")); q$("#mobreset").click(); await tick();
+    ok("tout afficher : liste entière", qa("#moblist [data-pos]").length === PLMob.POSITIONS.length);
     await goto("mob/p/couch_stretch");
-    ok("fiche position : mise en place, 3 points clés, à éviter, minuteur", document.querySelector("h1").textContent === "Couch stretch" && document.querySelectorAll(".cf-cues li").length === 3
-       && document.querySelectorAll(".mob-sec").length >= 3 && document.querySelector("[data-start]").getAttribute("href") === "#/mob/go/p-couch_stretch" && cur().trim() === "Mobilité");
-    ok("fiche position : retour vers la Mobilité", document.getElementById("mobback").getAttribute("href") === "#/mob");
-    await goto("mob/p/inconnue"); ok("position inconnue : retour à l'accueil Mobilité", location.hash === "#/mob");
-    await goto("mob/r/apres-jambes");
+    ok("fiche position : mise en place, 3 points clés, à éviter, minuteur", h1() === "Couch stretch" && qa(".cf-cues li").length === 3 && qa(".mb-sec").length >= 3 && decodeURIComponent(q$("[data-start]").getAttribute("href")) === "#/mob/go/p-couch_stretch" && cur().trim() === "Mobilité");
+    ok("fiche position : retour vers la bibliothèque", back() === "#/mob/biblio");
+    q$("#mobfav").click(); ok("favori : le cœur s'allume", q$("#mobfav").getAttribute("aria-pressed") === "true" && Backend.getMob().fav.join() === "couch_stretch");
+    await goto("mob/fav"); ok("favoris : la position est listée", !!q$('#mobfavs [data-pos="couch_stretch"]'));
+    await goto("mob/p/inconnue"); await tick(); ok("position inconnue : retour à la bibliothèque", location.hash === "#/mob/biblio");
+    /* protocoles personnels : créer, ordonner, lancer, modifier, supprimer */
+    await goto("mob/edit/nouveau"); ok("protocole vide : enregistrement impossible", q$("#mobsave").disabled);
+    q$("#mobname").value = "Soir <b>x</b>"; q$("#mobname").dispatchEvent(new Event("input"));
+    q$("#mobadd").click(); await tick(); q$('[data-add="pigeon"]').click(); q$('[data-add="frog"]').click(); q$(".mb-sh [data-close]").click(); await tick();
+    q$('[data-mv="1"][data-i="0"]').click(); await tick();
+    ok("protocole : ordre modifié, nom gardé", qa("[data-step]").map(x => x.dataset.step).join() === "frog,pigeon" && q$("#mobname").value === "Soir <b>x</b>");
+    q$("#mobsave").click(); await tick(150);
+    const pid = Backend.getMob().protos[0].id;
+    ok("protocole enregistré : écran de routine, nom échappé, lançable", h1() === "Soir <b>x</b>" && !q$("h1 b") && sids().join() === "frog,pigeon" && decodeURIComponent(q$("[data-start]").getAttribute("href")) === "#/mob/go/mien-" + pid);
+    await goto("mob/edit/" + pid); q$('[data-mv="0"][data-i="1"]').click(); await tick(); q$("#mobsave").click(); await tick(150); ok("protocole modifié, pas dupliqué", sids().join() === "frog" && Backend.getMob().protos.length === 1);
+    Backend.setProfile("souad"); await goto("mob/biblio"); ok("favoris et protocoles : propres à chaque profil", q$("[data-fav] small").textContent === "0" && q$("[data-protos] small").textContent === "0");
+    await goto("mob"); ok("Souad : salutation à son nom", h1() === "Bonjour, Souad");
+    await goto("mob/c/activation/haltero/1"); await until(() => q$("#mobadd")); ok("Souad, sans cycle : parcours utilisable, aucune séance proposée", !q$("#mobfill") && !!q$(".mb-help"));
+    await goto("mob/r/apres"); ok("Souad, sans cycle : routine du corps entier", h1() === "Après une séance" && sids().length >= 3);
+    Backend.setProfile("moss"); await goto("mob/edit/" + pid); q$("#mobdel").click(); await tick(150);
+    ok("protocole supprimé", location.hash === "#/mob/protos" && Backend.getMob().protos.length === 0 && !!q$(".mb-empty"));
+    localStorage.removeItem("perflab.p.moss.mob");
+    /* routines */
+    await goto("mob/recuperation"); await goto("mob/r/apres-jambes");
     const preset = PLMob.routine("apres-jambes");
-    ok("routine : positions dans l'ordre, durée, bouton Commencer", document.querySelector("h1").textContent === preset.name && document.querySelectorAll(".mob-steps li").length === preset.steps.length
-       && document.querySelector(".mob-steps li a").getAttribute("href") === "#/mob/p/" + preset.steps[0] && /Commencer · \d+ min/.test(document.querySelector("[data-start]").textContent));
+    ok("routine : positions dans l'ordre, durée, bouton, retour vers sa rubrique", h1() === preset.name && sids().join() === preset.steps.join() && /C'est parti · \d+ min/.test(q$("[data-start]").textContent) && back() === "#/mob/recuperation");
     await goto("mob/p/" + preset.steps[0]);
-    ok("fiche ouverte depuis une routine : le retour y ramène", document.getElementById("mobback").getAttribute("href") === "#/mob/r/apres-jambes");
+    ok("fiche ouverte depuis une routine : le retour y ramène", back() === "#/mob/r/apres-jambes");
     await goto("mob/r/apres");
-    const n10 = document.querySelectorAll(".mob-steps li").length;
-    ok("routine d'après-séance : 10 min par défaut, trois durées", n10 >= 3 && document.querySelector('[data-size="10"]').getAttribute("aria-current") === "true" && document.querySelectorAll("[data-size]").length === 3);
+    const n10 = sids().length;
+    ok("routine d'après-séance : tirée de la séance du cycle, 10 min par défaut, trois durées", h1() === "Après ta séance" && /Composée d'après «/.test(q$(".mb-help").textContent) && n10 >= 3 && q$('[data-size="10"]').getAttribute("aria-current") === "true" && qa("[data-size]").length === 3);
     await goto("mob/r/apres-5");
-    ok("routine d'après-séance en 5 min : plus courte", document.querySelectorAll(".mob-steps li").length < n10 && document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true");
+    ok("routine d'après-séance en 5 min : plus courte", sids().length < n10 && q$('[data-size="5"]').getAttribute("aria-current") === "true");
     /* lien depuis une séance de la Programmation */
     await goto("cf/s/w1s1"); await tick(100);
     const ml = document.querySelector("a.cf-mob");
-    ok("séance : lien « Mobilité après la séance », 44 px", !!ml && /Mobilité après la séance/.test(ml.textContent) && ml.getBoundingClientRect().height >= 44);
+    ok("séance : lien « Mobilité après la séance », 44 px", !!ml && /Mobilité après la séance/.test(ml.textContent) && ml.getBoundingClientRect().height > 43.99);
     ml.click(); await tick(150);
-    ok("lien de la séance : routine composée d'après elle, onglet Mobilité, retour vers la séance", /^Après « Back squat »$/.test(document.querySelector("h1").textContent) && cur().trim() === "Mobilité"
-       && document.querySelectorAll(".mob-steps li").length >= 3 && document.getElementById("mobback").getAttribute("href") === "#/cf/s/w1s1" && /quadriceps/.test(document.querySelector(".lede").textContent));
+    ok("lien de la séance : routine composée d'après elle, onglet Mobilité, retour vers la séance", /^Après « Back squat »$/.test(h1()) && cur().trim() === "Mobilité" && sids().length >= 3 && back() === "#/cf/s/w1s1" && /quadriceps/.test(q$(".mb-help").textContent));
     document.querySelector('[data-size="5"]').click(); await tick(150);
-    ok("routine de la séance : durée réglable, lecteur au bout", document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true" && /Back squat/.test(document.querySelector("h1").textContent)
+    ok("routine de la séance : durée réglable, lecteur au bout", document.querySelector('[data-size="5"]').getAttribute("aria-current") === "true" && /Back squat/.test(h1())
        && decodeURIComponent(document.querySelector("[data-start]").getAttribute("href")) === "#/mob/go/seance:w1s1:5");
     await goto("mob/r/" + encodeURIComponent("seance:inconnue")); ok("routine d'une séance inconnue : retour à l'accueil Mobilité", location.hash === "#/mob");
     /* lecteur : horloge pilotée par le test */
@@ -658,8 +728,8 @@
     const hr = PLMob.routine("hanches"), first = PLMob.get(hr.steps[0]), st = () => MobUI.state();
     ok("lecteur : écran gardé allumé, première position, mise en place d'abord", wl.n === wlM + 1 && document.querySelector("h1").textContent === first.name && st().phase === "prep"
        && /Installe-toi · Côté gauche/.test(document.getElementById("mobphase").textContent) && document.getElementById("mobtime").textContent === String(PLMob.SWITCH));
-    ok("lecteur : minuteur annoncé, commandes de 44 px", document.querySelector(".mob-clock").getAttribute("role") === "timer"
-       && ["mobprev", "mobpause", "mobnext"].every(id => document.getElementById(id).getBoundingClientRect().height >= 44));
+    ok("lecteur : minuteur annoncé, commandes de 44 px", document.querySelector(".mb-clock").getAttribute("role") === "timer"
+       && ["mobprev", "mobpause", "mobnext"].every(id => document.getElementById(id).getBoundingClientRect().height > 43.99));
     T += 3000; await tick(300);
     ok("lecteur : le temps s'écoule", document.getElementById("mobtime").textContent === String(PLMob.SWITCH - 3));
     T += PLMob.SWITCH * 1000; await tick(300);
@@ -679,7 +749,7 @@
     ok("lecteur : dernière position passée → routine terminée et enregistrée", document.querySelector("h1").textContent === "Routine terminée" && mobLog.length === 1 && mobLog[0].r === "hanches" && mobLog[0].d === today() && mobLog[0].min === PLMob.minutesOf(hr.steps.map(PLMob.get)));
     MobUI.clock = realClock;
     document.getElementById("mobdone").click(); await tick(100);
-    ok("Mobilité : le bilan compte la routine", /1 routine/.test(document.querySelector(".mob-bilan").textContent));
+    ok("Mobilité : le bilan compte la routine", /1 routine/.test(document.querySelector(".mb-bilan").textContent));
     ok("Mobilité : le journal part dans la sauvegarde", Backend.exportAll().profiles.find(p => p.id === Backend.activeProfile()).mob.log.length === 1);
     ok("Mobilité sans emoji", !EMOJI.test(document.getElementById("app").innerHTML));
     await goto("moi"); await tick(100);
