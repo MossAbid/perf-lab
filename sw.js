@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v51";
+const CACHE = "perflab-v52";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -68,13 +68,16 @@ const MOB = "accueil-quotidien accueil-activation accueil-recuperation accueil-b
   .concat("ankle_knee_to_wall calf_wall_stretch calf_roll couch_stretch half_kneeling_hip quad_roll low_lunge_rotation hamstring_floss standing_hamstring_fold elephant_walk pigeon figure_four ninety_ninety frog cossack deep_squat_hold child_pose supine_twist cat_cow thoracic_opener thread_the_needle lat_box_stretch dead_hang wall_slide doorway_pec_stretch sleeper_stretch band_pass_through puppy_pose wrist_rocks forearm_stretch neck_side_stretch legs_up_breathing crocodile_breathing".split(" ").map(id=>"positions/"+id))
   .map(n=>"./img/mob/"+n+".webp");
 
+/* photos des mouvements (Salle, fiches) : même règle, liste identique à MV_IMG.mvt dans mob-img.js */
+const MVT = "overhead_squat kettlebell_swing pull_up deadlift barbell_row barbell_curl back_squat strict_press push_press snatch power_snatch clean_and_jerk power_clean snatch_pull snatch_balance chest_to_bar bar_muscle_up handstand_push_up toes_to_bar ring_row db_hang_clean db_push_press db_snatch thruster reverse_lunge farmer_hold bench_press incline_db_press chest_supported_row one_arm_db_row back_extension reverse_fly row ski_erg run burpee wall_ball step_up box_step_over push_up hollow_hold plank side_plank dead_bug single_leg_glute_bridge band_leg_curl face_pull band_pull_apart band_external_rotation".split(" ").map(n=>"./img/mvt/"+n+".webp");
+
 self.addEventListener("install", e=>{
   // relue sur le réseau (cache: reload) : sinon le cache HTTP de GitHub Pages (max-age 600)
   // rangerait l'ancienne version de la coque sous le nouveau nom de cache
   e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>fetch(u, { cache:"reload" }).then(r=>{
     if(!r.ok) throw new Error(u+" : "+r.status);
     return c.put(u, r);
-  }))).then(()=>Promise.all(MOB.map(u=>fetch(u, { cache:"reload" }).then(r=>r.ok && c.put(u, r)).catch(()=>{}))))).then(()=>self.skipWaiting()));
+  }))).then(()=>Promise.all(MOB.concat(MVT).map(u=>fetch(u, { cache:"reload" }).then(r=>r.ok && c.put(u, r)).catch(()=>{}))))).then(()=>self.skipWaiting()));
 });
 
 self.addEventListener("activate", e=>{
@@ -118,8 +121,8 @@ self.addEventListener("fetch", e=>{
     return;
   }
 
-  // Images de Mobilité : la copie en cache tout de suite, le réseau la rafraîchit derrière (une image remplacée arrive à l'ouverture suivante).
-  if(sameOrigin && url.pathname.includes("/img/mob/")){
+  // Images de Mobilité et photos des mouvements : la copie en cache tout de suite, le réseau la rafraîchit derrière (une image remplacée arrive à l'ouverture suivante).
+  if(sameOrigin && /\/img\/(mob|mvt)\//.test(url.pathname)){
     const net = fetch(req.url, { cache:"no-cache" });
     e.waitUntil(store(req, net));
     e.respondWith(caches.match(req).then(cached=> cached || net));

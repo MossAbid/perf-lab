@@ -116,6 +116,11 @@
     q('[data-mv="toes_to_bar"]').click(); await frames(2);
     ok("un résultat animé lance la démo : nom seul, sans charge", q(".sl-exname").textContent === "Toes-to-bar" && q(".sl-exload").hidden && q('[data-mv="toes_to_bar"]').getAttribute("aria-pressed") === "true");
     q('[data-f="zone"][data-val="tronc"]').click(); q('[data-f="only3d"]').click(); await frames(1);
+    { const d = q(".sl-photo"), src = () => d.querySelector("img").getAttribute("src");
+      q('[data-ph="toes_to_bar"]').click(); ok("vignette : la photo s'ouvre en grand, avec « Voir en 3D »", d.open && /img\/mvt\/toes_to_bar\.webp$/.test(src()) && !!d.querySelector('[data-ph3d="toes_to_bar"]'));
+      d.querySelector("[data-phx]").click(); ok("photo refermée", !d.open);
+      q('[data-mv="side_plank"]').click(); ok("mouvement sans animation mais avec photo : la photo s'ouvre, sans bouton 3D", d.open && /side_plank/.test(src()) && !d.querySelector("[data-ph3d]") && q(".sl-exname").textContent === "Toes-to-bar"); d.close();
+      ok("mouvement sans photo : pas de vignette", !q('[data-ph="bike_erg"]')); }
     ok("mouvement sans animation ni fiche : signalé, pas de démo fausse", q('[data-mv="bike_erg"]').getAttribute("aria-disabled") === "true" && !q('[data-mv="bike_erg"] .sl-3d') && (q('[data-mv="bike_erg"]').click(), q(".sl-exname").textContent === "Toes-to-bar"));
     for (const [id, name] of [["push_up", "Push-up (pompe)"], ["kettlebell_swing", "Kettlebell swing"], ["ring_row", "Ring row"], ["burpee", "Burpee"], ["wall_ball", "Wall ball"]]) {
       q('[data-mv="' + id + '"]').click(); await frames(3);

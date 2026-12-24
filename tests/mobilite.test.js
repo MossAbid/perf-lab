@@ -183,6 +183,17 @@ t("protocoles : créer, modifier, supprimer ; données abîmées tolérées", ()
 });
 
 /* ---- images ---- */
+t("photos des mouvements : fichiers présents, identifiants connus, liste du service worker identique", () => {
+  const fs = require("fs"), root = path.join(__dirname, ".."), g = {}; new Function("window", fs.readFileSync(path.join(root, "mob-img.js"), "utf8"))(g);
+  const V = g.MV_IMG, bib = fs.readFileSync(path.join(root, "salle/biblio.js"), "utf8"), sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  V.mvt.concat(V.positions).forEach(id => assert.ok(fs.existsSync(path.join(root, V.src(id))), id + " : photo absente"));
+  V.mvt.forEach(id => assert.ok(bib.includes('["' + id + '"'), id + " inconnu de la bibliothèque"));
+  V.positions.forEach(id => assert.ok(M.get(id), id + " inconnu de la Mobilité"));
+  assert.equal(sw.match(/const MVT = "([^"]*)"/)[1], V.mvt.join(" "));
+  assert.equal(V.src("bike_erg"), null);
+  const size = V.mvt.reduce((a, id) => a + fs.statSync(path.join(root, V.src(id))).size, 0);
+  assert.ok(size < 5e6, "photos trop lourdes pour l'installation hors ligne : " + size);
+});
 t("images : chaque emplacement a son fichier, et le service worker les connaît toutes", () => {
   const fs = require("fs"), root = path.join(__dirname, ".."), g = {}; new Function("window", fs.readFileSync(path.join(root, "mob-img.js"), "utf8"))(g);
   const I = g.MOB_IMG, leaf = o => Object.values(o).flatMap(v => typeof v === "string" ? [v] : leaf(v));

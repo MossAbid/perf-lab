@@ -116,6 +116,7 @@ async function run(root, ctx, h) {
     </section>
   </aside>
   <div class="sl-intro"><div class="sl-glass"><p class="b">Perf Lab</p><p>Tes figures 2D prennent du volume.</p><p class="d" data-el="date"></p></div></div>
+  <dialog class="sl-photo" aria-label="Photo du mouvement"></dialog>
   <div class="sl-toast" role="status" aria-live="polite"></div>
   <div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="#/">Retour à l'accueil</a></div>`;
   const $ = s => root.querySelector(s), el = k => root.querySelector(`[data-el="${k}"]`), act = k => root.querySelector(`[data-act="${k}"]`);
@@ -421,7 +422,8 @@ async function run(root, ctx, h) {
     renderLib();
   }
   /* ---------- bibliothèque : recherche, filtres, résultats ---------- */
-  const mvRow = (id, name, sub, has3d, cur, attr, fiche) => `<div class="sl-mv"><button class="sl-mvb" ${attr}="${esc(id)}" aria-pressed="${cur}"${has3d || fiche ? "" : ' aria-disabled="true"'}>
+  const photo = id => window.MV_IMG ? window.MV_IMG.src(id) : null;
+  const mvRow = (id, name, sub, has3d, cur, attr, fiche) => `<div class="sl-mv">${attr === "data-mv" && photo(id) ? `<button class="sl-ph" data-ph="${esc(id)}" aria-label="Voir la photo : ${esc(name)}"><img src="${photo(id)}" alt="" loading="lazy" decoding="async"></button>` : ""}<button class="sl-mvb" ${attr}="${esc(id)}" aria-pressed="${cur}"${has3d || fiche || photo(id) ? "" : ' aria-disabled="true"'}>
       <span class="sl-mvt"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${has3d ? '<span class="sl-3d">3D</span>' : ""}</button>${fiche ? `<a class="sl-fiche" href="#/cf/m/${encodeURIComponent(id)}" aria-label="Fiche de ${esc(name)}">Fiche</a>` : ""}</div>`;
   function renderLib() {
     const chip = (k, v, label) => `<button class="sl-chip" data-f="${k}" data-val="${v}" aria-pressed="${k === "only3d" ? lib.only3d : lib[k] === v}">${esc(label)}</button>`;
@@ -439,8 +441,15 @@ async function run(root, ctx, h) {
       : r.loose ? "Aucun mouvement ne répond à tout. Les plus proches :"
       : n + " mouvement" + (n > 1 ? "s" : "") + " · " + n3 + " en 3D";
   }
+  /* photo en grand ; un mouvement sans animation ni fiche s'ouvre directement ici */
+  function showPhoto(m) {
+    const d = $(".sl-photo");
+    d.innerHTML = `<figure><img src="${photo(m.id)}" alt="${esc(m.name)}, démonstration en photo"><figcaption><b>${esc(m.name)}</b><small>${esc(BIB.describe(m))}</small></figcaption></figure><div class="sl-phb">${m.motion ? `<button class="sl-ghost" data-ph3d="${esc(m.id)}">Voir en 3D</button>` : ""}<button class="sl-ghost" data-phx>Fermer</button></div>`;
+    d.showModal();
+  }
+  on($(".sl-photo"), "click", e => { const d = $(".sl-photo"), b = e.target.closest("[data-ph3d]"); if (b) { d.close(); playMove(BIB.get(b.dataset.ph3d)); } else if (e.target === d || e.target.closest("[data-phx]")) d.close(); });
   function playMove(m) {
-    if (!m.motion) { if (fiches.has(m.id)) location.hash = "#/cf/m/" + encodeURIComponent(m.id); else toast("Pas encore d'animation 3D pour ce mouvement."); return; }
+    if (!m.motion) { if (fiches.has(m.id)) location.hash = "#/cf/m/" + encodeURIComponent(m.id); else if (photo(m.id)) showPhoto(m); else toast("Pas encore d'animation 3D pour ce mouvement."); return; }
     src = LIBSRC; ses = libPick(m); selectExercise(ses.ex[0], true);
     const part = BIB.PARTIAL[m.id]; if (part) toast("L'animation montre la première partie du mouvement (" + part + ").");
   }
@@ -457,7 +466,8 @@ async function run(root, ctx, h) {
     const toggle = e => { const b = e.target.closest("[data-f]"); if (!b) return; sfx.unlock(); sfx.click(); const k = b.dataset.f;
       if (k === "only3d") lib.only3d = !lib.only3d; else lib[k] = lib[k] === b.dataset.val ? null : b.dataset.val; renderLib(); };
     on(el("fz"), "click", toggle); on(el("fe"), "click", toggle);
-    on(el("exs"), "click", e => { const b = e.target.closest("[data-ex],[data-mv]"); if (!b) return; sfx.unlock(); sfx.click(); q.blur(); searching(false);
+    on(el("exs"), "click", e => { const ph = e.target.closest("[data-ph]"); if (ph) { showPhoto(BIB.get(ph.dataset.ph)); return; }
+      const b = e.target.closest("[data-ex],[data-mv]"); if (!b) return; sfx.unlock(); sfx.click(); q.blur(); searching(false);
       if (b.dataset.mv) { playMove(BIB.get(b.dataset.mv)); return; }
       const day = sources.find(s => s.cycle); src = day; ses = day.sessions[0]; selectExercise(ses.ex.find(x => x.id === b.dataset.ex), true); });
   }

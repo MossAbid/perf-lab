@@ -766,8 +766,9 @@ const CycleUI = (() => {
       ${p.state === "current" ? `<span class="cf-here">Tu es ici</span>` : ""}</div>`).join("");
     const lv = [["rx", "RX", m.rx], ["int", "INT", m.int]].filter(x => x[2])
       .map(([k, l, t]) => `<div class="cf-fl"><span class="cf-lvp lv-${k}">${l}</span><span>${esc(t)}</span></div>`).join("");
+    const ph = window.MV_IMG && MV_IMG.src(id), photo = ph ? `<img class="cf-photo" src="${ph}" alt="${esc(m.name)}, démonstration en photo" width="800" height="800" decoding="async">` : "";
     shell(CAT[m.cat] || "Fiche", esc(m.name), `
-      ${max}${video}
+      ${photo}${max}${video}
       ${m.level ? `<div class="cf-flevel"><div class="cf-lab">Ton niveau</div><p>${esc(m.level)}</p></div>` : ""}
       ${sec("Points clés", `<ol class="cf-cues">${m.cues.map(c => `<li>${esc(c)}</li>`).join("")}</ol>`)}
       ${sec("Pour enchaîner", m.chain ? `<p class="cf-p">${esc(m.chain)}</p>` : "")}

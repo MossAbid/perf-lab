@@ -3,7 +3,8 @@
    Pour changer une image : déposer un fichier .webp du même nom dans img/mob/ (positions : img/mob/positions/<id>.webp).
    Un fichier absent n'est pas une erreur : la carte garde sa composition graphique.
    Formats : portrait 2:3 (accueil-*, sport-*), paysage 16:9 (les autres cartes), carré (positions).
-   Livré : cartes = photos générées par IA, fournies par Moss ; positions = athlète 3D de la Salle (tools/mob-render.mjs).
+   Livré : cartes et positions listées dans MV_IMG.positions = photos générées par IA, fournies par Moss ;
+   les autres positions = athlète 3D de la Salle (tools/mob-render.mjs), en attendant leur photo.
    ============================================================================ */
 window.MOB_IMG = {
   dir: "img/mob/",
@@ -19,4 +20,13 @@ window.MOB_IMG = {
   /* pastilles des zones du corps : l'image d'une position qui la travaille */
   zone: { tout: "deep_squat_hold", hanches: "pigeon", jambes: "standing_hamstring_fold", dos: "cat_cow", epaules: "wall_slide", poignets: "forearm_stretch", calme: "legs_up_breathing" },
   position: id => "positions/" + id
+};
+
+/* Photos des mouvements (Salle, fiches). Une photo ajoutée : déposer img/mvt/<id>.webp (carré) et ajouter son id à `mvt` ;
+   pour une position de Mobilité, remplacer img/mob/positions/<id>.webp et ajouter son id à `positions`. La liste MVT de sw.js reprend `mvt`. */
+window.MV_IMG = {
+  mvt: "overhead_squat kettlebell_swing pull_up deadlift barbell_row barbell_curl back_squat strict_press push_press snatch power_snatch clean_and_jerk power_clean snatch_pull snatch_balance chest_to_bar bar_muscle_up handstand_push_up toes_to_bar ring_row db_hang_clean db_push_press db_snatch thruster reverse_lunge farmer_hold bench_press incline_db_press chest_supported_row one_arm_db_row back_extension reverse_fly row ski_erg run burpee wall_ball step_up box_step_over push_up hollow_hold plank side_plank dead_bug single_leg_glute_bridge band_leg_curl face_pull band_pull_apart band_external_rotation".split(" "),
+  positions: "low_lunge_rotation child_pose pigeon dead_hang lat_box_stretch legs_up_breathing band_pass_through wall_slide doorway_pec_stretch ankle_knee_to_wall calf_wall_stretch couch_stretch calf_roll quad_roll thoracic_opener".split(" "),
+  root: typeof document !== "undefined" && document.currentScript ? document.currentScript.src.replace(/[^/]*$/, "") : "",
+  src(id){ return this.mvt.includes(id) ? this.root + "img/mvt/" + id + ".webp" : this.positions.includes(id) ? this.root + "img/mob/positions/" + id + ".webp" : null; }
 };

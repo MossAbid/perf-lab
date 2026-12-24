@@ -521,6 +521,7 @@ div.cf-bh{cursor:default}
 .cf-bowl path{fill:none;stroke-width:6;stroke-linecap:butt}
 .cf-bowl .s-d{stroke:var(--ink)} .cf-bowl .s-g{stroke:var(--cf-accent)} .cf-bowl .s-x{stroke:var(--muted);stroke-dasharray:1.5 1.5} .cf-bowl .s-p{stroke:var(--line)}
 .cf-bowl .cf-st{display:grid;gap:var(--sp-0)}
+.cf-photo{display:block;width:min(100%,440px);height:auto;aspect-ratio:1;object-fit:cover;margin:var(--sp-4) auto 0;border-radius:var(--r-panel);background:var(--media)}
 .cf-fmax{margin-top:var(--sp-4);font-size:var(--fs-base);color:var(--muted)}
 .cf-fmax b{color:var(--ink)}
 .cf-fmax a{color:var(--accent)}
