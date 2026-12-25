@@ -190,7 +190,9 @@ t("photos des mouvements : fichiers présents, identifiants connus, liste du ser
   V.mvt.forEach(id => assert.ok(bib.includes('["' + id + '"'), id + " inconnu de la bibliothèque"));
   V.positions.forEach(id => assert.ok(M.get(id), id + " inconnu de la Mobilité"));
   assert.equal(sw.match(/const MVT = "([^"]*)"/)[1], V.mvt.join(" "));
-  assert.equal(V.src("bike_erg"), null);
+  assert.equal(V.src("pause_front_squat"), V.src("front_squat"));
+  assert.equal(V.src("absent"), null);
+  M.POSITIONS.forEach(p => assert.ok(V.src(p.id), p.id + " : position sans photo"));
   const size = V.mvt.reduce((a, id) => a + fs.statSync(path.join(root, V.src(id))).size, 0);
   assert.ok(size < 5e6, "photos trop lourdes pour l'installation hors ligne : " + size);
 });

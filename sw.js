@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v52";
+const CACHE = "perflab-v53";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -69,7 +69,7 @@ const MOB = "accueil-quotidien accueil-activation accueil-recuperation accueil-b
   .map(n=>"./img/mob/"+n+".webp");
 
 /* photos des mouvements (Salle, fiches) : même règle, liste identique à MV_IMG.mvt dans mob-img.js */
-const MVT = "overhead_squat kettlebell_swing pull_up deadlift barbell_row barbell_curl back_squat strict_press push_press snatch power_snatch clean_and_jerk power_clean snatch_pull snatch_balance chest_to_bar bar_muscle_up handstand_push_up toes_to_bar ring_row db_hang_clean db_push_press db_snatch thruster reverse_lunge farmer_hold bench_press incline_db_press chest_supported_row one_arm_db_row back_extension reverse_fly row ski_erg run burpee wall_ball step_up box_step_over push_up hollow_hold plank side_plank dead_bug single_leg_glute_bridge band_leg_curl face_pull band_pull_apart band_external_rotation".split(" ").map(n=>"./img/mvt/"+n+".webp");
+const MVT = "overhead_squat kettlebell_swing pull_up deadlift barbell_row barbell_curl back_squat strict_press push_press snatch power_snatch clean_and_jerk power_clean snatch_pull snatch_balance chest_to_bar bar_muscle_up handstand_push_up toes_to_bar ring_row db_hang_clean db_push_press db_snatch thruster reverse_lunge farmer_hold bench_press incline_db_press chest_supported_row one_arm_db_row back_extension reverse_fly row ski_erg run burpee wall_ball step_up box_step_over push_up hollow_hold plank side_plank dead_bug single_leg_glute_bridge band_leg_curl face_pull band_pull_apart band_external_rotation front_squat goblet_squat air_squat bike_erg".split(" ").map(n=>"./img/mvt/"+n+".webp");
 
 self.addEventListener("install", e=>{
   // relue sur le réseau (cache: reload) : sinon le cache HTTP de GitHub Pages (max-age 600)
