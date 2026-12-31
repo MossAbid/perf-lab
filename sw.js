@@ -1,7 +1,7 @@
 /* Perf Lab — service worker
    Bump CACHE quand tu modifies la coque (pas nécessaire pour programs.js
    grâce au network-first ci-dessous, mais conseillé après gros changements). */
-const CACHE = "perflab-v55";
+const CACHE = "perflab-v56";
 const NET_TIMEOUT = 3000;   // ms avant de servir la coque depuis le cache
 
 const SHELL = [
@@ -20,6 +20,8 @@ const SHELL = [
   "./mob-img.js",
   "./mobilite-ui.js",
   "./salle-data.js",
+  "./salle-calques.js",
+  "./salle-ui.js",
   "./salle/salle.css",
   "./salle/salle.js",
   "./salle/kin.js",
@@ -71,13 +73,16 @@ const MOB = "accueil-quotidien accueil-activation accueil-recuperation accueil-b
 /* photos des mouvements (Salle, fiches) : même règle, liste identique à MV_IMG.mvt dans mob-img.js */
 const MVT = "overhead_squat kettlebell_swing pull_up deadlift barbell_row barbell_curl back_squat strict_press push_press snatch power_snatch clean_and_jerk power_clean snatch_pull snatch_balance chest_to_bar bar_muscle_up handstand_push_up toes_to_bar ring_row db_hang_clean db_push_press db_snatch thruster reverse_lunge farmer_hold bench_press incline_db_press chest_supported_row one_arm_db_row back_extension reverse_fly row ski_erg run burpee wall_ball step_up box_step_over push_up hollow_hold plank side_plank dead_bug single_leg_glute_bridge band_leg_curl face_pull band_pull_apart band_external_rotation front_squat goblet_squat air_squat bike_erg".split(" ").map(n=>"./img/mvt/"+n+".webp");
 
+/* Salle en image : les deux vues et le matériel, même règle ; les disques de la barre (un calque par charge) entrent au cache à l'affichage */
+const ROOM = "jour nuit rack-20 sol-40 rower bike ski ball db kb box bench".split(" ").map(n=>"./img/salle/v1/"+n+".webp");
+
 self.addEventListener("install", e=>{
   // relue sur le réseau (cache: reload) : sinon le cache HTTP de GitHub Pages (max-age 600)
   // rangerait l'ancienne version de la coque sous le nouveau nom de cache
   e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>fetch(u, { cache:"reload" }).then(r=>{
     if(!r.ok) throw new Error(u+" : "+r.status);
     return c.put(u, r);
-  }))).then(()=>Promise.all(MOB.concat(MVT).map(u=>fetch(u, { cache:"reload" }).then(r=>r.ok && c.put(u, r)).catch(()=>{}))))).then(()=>self.skipWaiting()));
+  }))).then(()=>Promise.all(MOB.concat(MVT, ROOM).map(u=>fetch(u, { cache:"reload" }).then(r=>r.ok && c.put(u, r)).catch(()=>{}))))).then(()=>self.skipWaiting()));
 });
 
 self.addEventListener("activate", e=>{
@@ -95,6 +100,8 @@ self.addEventListener("fetch", e=>{
 
   // Appels Supabase (API REST + auth) : toujours réseau, jamais de cache.
   if(/supabase\.co$/.test(url.host)) return;
+  // Vidéos : aperçus et lecteur YouTube, toujours le réseau (hors ligne, la séance affiche la photo du mouvement).
+  if(/(^|\.)(ytimg\.com|youtube\.com|youtube-nocookie\.com)$/.test(url.host)) return;
 
   // Code applicatif (HTML/CSS/JS même origine) : network-first → màj quand en ligne, cache si offline.
   // Réseau de salle (connecté mais sans débit) : au-delà de NET_TIMEOUT on sert le cache ;
@@ -121,8 +128,8 @@ self.addEventListener("fetch", e=>{
     return;
   }
 
-  // Images de Mobilité et photos des mouvements : la copie en cache tout de suite, le réseau la rafraîchit derrière (une image remplacée arrive à l'ouverture suivante).
-  if(sameOrigin && /\/img\/(mob|mvt)\//.test(url.pathname)){
+  // Images de Mobilité, photos des mouvements et images de la Salle : la copie en cache tout de suite, le réseau la rafraîchit derrière (une image remplacée arrive à l'ouverture suivante).
+  if(sameOrigin && /\/img\/(mob|mvt|salle)\//.test(url.pathname)){
     const net = fetch(req.url, { cache:"no-cache" });
     e.waitUntil(store(req, net));
     e.respondWith(caches.match(req).then(cached=> cached || net));

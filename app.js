@@ -78,7 +78,7 @@ function toast(msg){ let t=$("#toast"); if(!t){ t=document.createElement("div");
   t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
 
 /* ---- BARRE D'ONGLETS ----
-   Quatre espaces, toujours à portée de pouce : Entraînement (Ta semaine, Programmation, bibliothèques), Salle (3D),
+   Quatre espaces, toujours à portée de pouce : Entraînement (Ta semaine, Programmation, bibliothèques), Salle (en image),
    Mobilité, Moi (profil, progrès, réglages). La barre vit hors de #app : elle reste en place d'un écran à l'autre. */
 const TAB_ICON = {
   train: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/>',
@@ -176,8 +176,13 @@ function route(){
 }
 function renderRoute(h){
   leaveSalle(); MobUI.leave();
+  /* la Salle en image garde son écran d'un poste à l'autre : on ne la quitte que pour un autre espace */
+  const room = /^salle(\/s\/[^/]+)?(\/p\/[a-z]+)?$/.test(h);
+  const SUI = typeof SalleUI !== "undefined" ? SalleUI : null;   // absent si une ancienne coque en cache charge ce script : l'ancienne Salle répond
+  if(!room && SUI) SUI.leave();
   if(Backend.isCloud() && !Backend.user()){ renderAuth(); return; }
-  if(h==="salle" || h.startsWith("salle/")){ renderSalle(h); return; }
+  if(room && SUI){ SUI.route(h); return; }
+  if(room || h.startsWith("salle/")){ renderSalle(room ? "salle/3d" : h); return; }
   if(h==="add"){ renderAdd(); return; }
   if(h==="mob" || h.startsWith("mob/")){ MobUI.route(h); return; }
   if(h==="moi"){ renderMoi(); return; }
@@ -191,8 +196,10 @@ function renderRoute(h){
 window.addEventListener("hashchange", route);
 
 /* ---- SALLE (mode 3D) ----
+   #/salle, #/salle/s/…, #/salle/p/… : la Salle en image (salle-ui.js). Ce qui suit est l'ancienne Salle 3D, gardée
+   derrière #/salle/3d et ses routes de démo.
    L'écran part tout de suite ; three.js et la scène (salle/salle.js) ne sont chargés qu'ici, à la demande.
-   #/salle : vitrine (récupération, séance du jour à regarder, exemples, bol) ; on n'y coche rien.
+   #/salle/3d : vitrine (récupération, séance du jour à regarder, exemples, bol) ; on n'y coche rien.
    #/salle/b/<séance>/<bloc> : démo du mouvement d'un bloc de force, à sa charge écrite (bouton « Voir en 3D »
    de la séance) ; #/salle/f/<mouvement> : démo depuis une fiche mouvement. On n'y coche rien : la séance se
    lit et se coche dans « Ta semaine », le seul journal. #/salle/avatar : éditeur « Ton athlète » (par profil).
@@ -209,7 +216,7 @@ function renderSalle(h){
   const moss = !!CF && pid==="moss";
   const cycle = moss ? CycleStore.getCycle() : null, cycles = moss ? CycleStore.getCycles() : [], athlete = moss ? CycleStore.getAthlete() : null;
   const m = /^salle\/b\/([^/]+)\/(\d+)$/.exec(h||""), f = /^salle\/f\/([^/]+)$/.exec(h||""), sources=[];
-  let block = null, move = null, back = "#/", avatar = false;
+  let block = null, move = null, back = "#/salle", avatar = false;
   if(h === "salle/avatar"){   // éditeur « Ton athlète »
     avatar = true; back = "#/salle";
     sources.push({ id:"avatar", name:"Ton athlète", sessions:[{ id:"a", name:"Ton athlète", ex:[{ id:"av", name:"Ton athlète", sets:1, reps:"", kg:null, rpe:8, motion:"idle", fixed:true }] }] });
@@ -224,7 +231,7 @@ function renderSalle(h){
   } else {
     if(moss){ const cs=S.cycleSource(C, cycle, athlete, today()); if(cs && cs.sessions[0].ex.length) sources.push(cs); }
   }
-  app.innerHTML = `<div class="view salle" id="salle"><div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="${back}">${block ? "Retour à la séance" : "Retour à l'accueil"}</a></div></div>`;
+  app.innerHTML = `<div class="view salle" id="salle"><div class="sl-loading"><b>Salle</b><span data-el="loadmsg">Chargement de la salle…</span><a href="${back}">${block ? "Retour à la séance" : "Retour à la salle"}</a></div></div>`;
   const root=$("#salle");
   /* tableau des max de la Salle : le dernier max noté de chaque mouvement du cycle */
   const records = cycle && athlete ? Object.keys(athlete.maxes||{}).map(id=>{ const e=(athlete.maxes[id]||[])[0], l=(cycle.lifts||{})[id]; return e && l && e.kg ? { name:String(l.name||id).replace(/\s*\(.*\)\s*$/,""), kg:e.kg } : null; }).filter(Boolean) : [];

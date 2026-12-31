@@ -22,7 +22,8 @@ Coque multi-programmes : **Upper Power Lab**, **Core Lab**, **Lower Lab** (Moss)
 - `schema.sql` · à exécuter dans Supabase
 - `tools/validate-cycle.js` · vérifie un fichier de cycle avant import
 - `tools/serve.py` · serveur local pour le test et l'e2e
-- `salle-data.js` · Salle 3D : thermostat, sources de séances, bol (logique pure, testée en Node)
+- `salle-data.js` · Salle : séance du jour en image (postes, charge de la barre), thermostat, bol (logique pure, testée en Node)
+- `salle-ui.js`, `salle-calques.js`, `img/salle/` · Salle en image et vidéos YouTube des mouvements
 - `salle/` · Salle 3D : scène three.js chargée à la demande (`salle/vendor/` = three.js 0.186.1 embarqué)
 - `ASSETS.md` · provenance et licences des assets de la Salle
 
@@ -197,7 +198,17 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 (`python3 tools/serve.py 8741` et `chrome --headless=new --virtual-time-budget=30000
 --dump-dom http://localhost:8741/tests/e2e.html` → aucune ligne `E2E-FAIL`).
 
-## Salle (mode 3D)
+## Salle (en image)
+L'onglet Salle montre la pièce préparée pour la séance du jour : une image calculée d'avance (Blender), le matériel
+de la séance posé dessus en calques, la barre à la charge de la série de travail (calculée sur tes max), le tableau.
+Toucher un poste ouvre sa feuille : charge, jauge face au max, vidéo du mouvement, lien vers la séance. Séance
+faite : la pièce passe à la nuit. On n'y coche rien, *Ta semaine* reste le seul journal.
+
+**Vidéos** : quand un mouvement a une vidéo YouTube (champ `video` du cycle), son aperçu s'affiche dans la séance,
+la fiche et la Salle ; un toucher charge le lecteur officiel sur place (`youtube-nocookie.com`). Hors ligne, l'aperçu
+laisse la place à la photo du mouvement. Les images se refont avec `tools/salle-image/` (Blender, hors de l'app).
+
+## Ancienne Salle 3D (`#/salle/3d`)
 *Ta semaine* reste le seul journal : la Salle montre les mouvements, elle ne tient aucun suivi.
 - **Voir en 3D** : dans une séance de la Programmation, chaque bloc de force a un bouton « Voir en 3D »
   (`#/salle/b/<séance>/<bloc>`), et chaque fiche d'un mouvement animé aussi (`#/salle/f/<mouvement>`).
@@ -211,7 +222,7 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
   teint, coupe et couleur de cheveux, barbe, couleurs de la tenue, bandeau, ceinture, genouillères ; aperçu
   en direct (au repos, squat, bras tendus). La taille ne change pas : elle garde les mouvements exacts. Un
   athlète par profil, enregistré avec le reste de la Salle.
-- **Vitrine** (carte « Salle » de l'accueil, `#/salle`) : séance du jour à regarder et exemples ; sur les
+- **Vitrine** (`#/salle/3d`, lien « Ancienne salle 3D » de la Salle) : séance du jour à regarder et exemples ; sur les
   exemples, le thermostat règle lumière, disques et tempo. three.js et la scène ne se chargent qu'à
   l'ouverture (≈ 260 Ko compressés, puis en cache : hors ligne).
 - **Données** : blob `salle` par profil (`perflab.p.<profil>.salle` = `{ v, ready, sessions, perWeek }`),
@@ -225,4 +236,4 @@ Données de l'athlète : blob `state` clé `cycle` (cache `perflab.p.moss.cycle`
 - Les modifs faites hors-ligne sont **mises en file d'attente** et **synchronisées** au retour du réseau.
 - Granularité de sync : une ligne par (programme, semaine) → quasi aucun conflit en usage perso.
 
-> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v34`).
+> Après une grosse modif de la coque, incrémente `CACHE` dans `sw.js` (actuellement `perflab-v56`).

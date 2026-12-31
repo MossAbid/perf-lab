@@ -1,4 +1,4 @@
-# Assets — Salle 3D
+# Assets — Salle
 
 Inventaire des ressources de la Salle (`#/salle`) et de leurs licences. Tout nouvel asset embarqué s'ajoute ici.
 
@@ -34,3 +34,5 @@ Le prototype de référence `ref/perf-lab-3d-reference.html` (three.js r128 char
 - 33 positions (`img/mob/positions/`) : rendues par `node tools/mob-render.mjs` à partir de l'athlète de la Salle (Quaternius « Universal Base Characters », CC0) et d'un décor généré en code. Aucun logo.
 
 Pour remplacer une image : déposer un fichier du même nom dans `img/mob/` (la correspondance est dans `mob-img.js`). Noter ici l'origine et la licence de toute image venue d'ailleurs.
+| Salle en image : pièce de jour et de nuit, calques du matériel et des charges | `img/salle/v1/*.webp` | modélisée et rendue en code (`tools/salle-image/`, Blender Cycles), aucun modèle ni texture externe | œuvre originale du dépôt |
+| Aperçus et vidéos des mouvements | non embarqués : chargés depuis `i.ytimg.com` et `www.youtube-nocookie.com` | vidéos YouTube de tiers (adresse dans le cycle), lues dans le lecteur officiel | restent la propriété de leurs auteurs ; conditions d'utilisation de YouTube |

@@ -457,11 +457,13 @@ const CycleUI = (() => {
     return null;
   }
 
-  /* lien « Voir en 3D » d'un bloc de force : démo du mouvement dans la Salle, à la charge écrite */
+  /* lien « Voir dans la salle » d'un bloc : le poste de la Salle en image où ce bloc se fait (barre chargée, matériel) */
   function salleHref(cycle, athlete, sid, i){
-    const S = window.PLSalle, bs = S && S.blockSource(C, cycle, athlete, sid, i);
-    return bs && bs.sessions[0].ex[0].motion !== "idle" ? "#/salle/b/" + encodeURIComponent(sid) + "/" + i : null;
+    const S = window.PLSalle, room = S && S.roomFor && S.roomFor(C, cycle, athlete, sid), p = room && !room.done && room.postes.find(x => x.id !== "mat" && x.blocks.includes(i));
+    return p ? "#/salle/s/" + encodeURIComponent(sid) + "/p/" + p.id : null;
   }
+  /* vidéos des mouvements d'un bloc : aperçu, puis lecture sur place (salle-ui.js) */
+  const videosHtml = (cycle, ids, big) => typeof SalleUI !== "undefined" ? SalleUI.videosHtml(cycle, ids, big) : "";
   function strengthBody(cycle, athlete, b, href3d){
     const lift = cycle.lifts[b.lift];
     const m = C.liftMax(cycle, athlete.maxes, b.lift);
@@ -480,8 +482,8 @@ const CycleUI = (() => {
       <div class="cf-lines">${rows}</div>
       ${b.rest ? `<div class="cf-rest">Repos : ${esc(b.rest)}</div>` : ""}
       ${b.notes ? `<div class="cf-text">${lines(b.notes)}</div>` : ""}
-      <div class="cf-links">${href3d ? `<a class="cf-flink cf-3d" href="${href3d}">Voir en 3D</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>`
-        : lift.video ? `<a class="cf-video" href="${esc(lift.video)}" target="_blank" rel="noopener">▶ Vidéo · ${esc(lift.name)}</a>` : ""}</div>`;
+      <div class="cf-links">${href3d ? `<a class="cf-flink cf-room" href="${href3d}">Voir dans la salle</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>` : ""}</div>
+      ${videosHtml(cycle, [b.lift])}`;
   }
 
   function metconBody(athlete, log, b, sid){
@@ -534,9 +536,11 @@ const CycleUI = (() => {
       const name = b.title === kind ? "" : b.title.startsWith(kind + " · ") ? b.title.slice(kind.length + 3) : b.title;
       const head = `<span class="cf-vk">${esc(kind)}</span>
         <span class="cf-bt">${name ? `<b>${esc(name)}</b><small>${sub}</small>` : `<b>${sub}</b>`}</span>${flagsHtml(b)}`;
+      const room = b.kind === "strength" || b.kind === "warmup" || past ? null : salleHref(cycle, athlete, sid, i);
       const body = (b.kind === "strength" ? strengthBody(cycle, athlete, b, past ? null : salleHref(cycle, athlete, sid, i))
         : isMet ? metconBody(athlete, log, b, sid)
-        : `<div class="cf-text">${lines(b.text)}</div>`) + movesHtml(cycle, b.moves);
+        : `<div class="cf-text">${lines(b.text)}</div>`) + movesHtml(cycle, b.moves)
+        + (room ? `<div class="cf-links"><a class="cf-flink cf-room" href="${room}">Voir dans la salle</a></div>` : "") + (b.kind === "strength" ? "" : videosHtml(cycle, b.moves));
       return `<section class="cf-blk k-${esc(b.kind)}${st ? " done" : ""}${st && SS.just === i ? " just" : ""}">
         ${isMet ? `<div class="cf-bh" data-swipe="${i}">${head}</div>`
           : `<button class="cf-bh" data-block="${i}" data-swipe="${i}" aria-expanded="${open}">${head}<span class="cf-chev">${open ? "−" : "+"}</span></button>`}
@@ -759,8 +763,7 @@ const CycleUI = (() => {
         : `Pas encore de max · <a href="#/cf/max">Saisis ton max</a>`}</div>`;
     }
     const s3d = window.PLSalle && PLSalle.moveSource(cycle, id) ? `<a class="cf-flink cf-3d" href="#/salle/f/${encodeURIComponent(id)}">Voir en 3D</a>` : "";
-    const video = (m.video ? `<a class="cf-vid" href="${esc(m.video)}" target="_blank" rel="noopener">▶ Voir la démonstration</a>
-      ${m.videoBy ? `<div class="cf-vby">Vidéo publique · ${esc(m.videoBy)}</div>` : ""}` : "") + (s3d ? `<div class="cf-links">${s3d}</div>` : "");
+    const video = videosHtml(cycle, [id], true) + (s3d ? `<div class="cf-links">${s3d}</div>` : "");
     const steps = (m.progression || []).map(p => `<div class="cf-step ${esc(p.state)}">
       <span class="cf-dot">${p.state === "done" ? "✓" : ""}</span><span class="cf-stext">${esc(p.text)}</span>
       ${p.state === "current" ? `<span class="cf-here">Tu es ici</span>` : ""}</div>`).join("");

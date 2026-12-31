@@ -214,5 +214,40 @@ t("sauvegarde JSON : le blob salle voyage avec les profils et une ancienne sauve
   assert.equal((src.match(/salle:\s+readLS\(Kp\(p\.id,"salle"\), null\)/g) || []).length, 2, "exportAll et importProfilesDoc doivent lire la clé salle");
 });
 
+/* ---------- Salle en image ---------- */
+t("salle en image : la barre prend la charge de la série de travail, calculée sur le vrai max", () => {
+  const cycle = makeSampleCycle("2026-11-02"), athlete = C.setMax(C.newAthlete(), "back_squat", 120, "2026-11-01");
+  const r = S.roomFor(C, cycle, athlete, "w1s1");
+  assert.equal(r.sid, "w1s1"); assert.equal(r.bar.pos, "rack"); assert.equal(r.bar.lift, "back_squat"); assert.equal(r.bar.kg, 95); assert.equal(r.done, false);
+  assert.deepStrictEqual(r.layers.filter(l => l.startsWith("rack")), ["rack=20", "rack=95"], "barre nue puis disques");
+  assert.ok(r.postes.some(p => p.id === "bar") && r.postes.every(p => p.at && p.name), "chaque poste a un nom et une place");
+  C.setMax(athlete, "back_squat", 140, "2026-11-08"); assert.equal(S.roomFor(C, cycle, athlete, "w1s1").bar.kg, 112.5, "un nouveau max change la barre");
+});
+
+t("salle en image : charge bornée de 20 à 200 kg par 2,5, un fichier par charge", () => {
+  assert.equal(S.barLoad(0), 20); assert.equal(S.barLoad(null), 20); assert.equal(S.barLoad(61), 60); assert.equal(S.barLoad(96.3), 97.5); assert.equal(S.barLoad(260), 200);
+  assert.equal(S.layerFile("rack=97.5"), "rack-97_5.webp"); assert.equal(S.layerFile("sol=100"), "sol-100.webp"); assert.equal(S.layerFile("rower"), "rower.webp");
+});
+
+t("salle en image : la séance du jour est celle faite aujourd'hui, sinon la prochaine", () => {
+  const cycle = makeSampleCycle("2026-11-02"), athlete = C.newAthlete();
+  const first = S.roomSession(C, cycle, athlete, "2026-11-03"); assert.equal(first, "w1s1");
+  athlete.logs[cycle.id] = C.newLog(); C.markDone(athlete.logs[cycle.id], "w1s1", "2026-11-03");
+  assert.equal(S.roomSession(C, cycle, athlete, "2026-11-03"), "w1s1", "faite aujourd'hui : la Salle reste dessus, comme Mobilité");
+  assert.equal(S.roomFor(C, cycle, athlete, "w1s1").done, true);
+  assert.equal(S.roomSession(C, cycle, athlete, "2026-11-04"), "w1s2", "le lendemain : la suivante");
+});
+
+t("salle en image : chaque mouvement de la bibliothèque a un poste connu, la vidéo YouTube se lit dans les trois formes d'adresse", () => {
+  const cycle = makeSampleCycle("2026-11-02");
+  for(const id of Object.keys(cycle.movements).concat(Object.keys(cycle.lifts))){ const p = S.posteOf(id, (cycle.movements[id] || cycle.lifts[id]).name); assert.ok(p === null || S.ROOM[p], id + " → " + p); }
+  assert.equal(S.videoId("https://www.youtube.com/watch?v=QmZAiBqPvZw&t=3s"), "QmZAiBqPvZw"); assert.equal(S.videoId("https://youtu.be/EqjGKsiIMCE"), "EqjGKsiIMCE");
+  assert.equal(S.videoId("https://www.youtube.com/embed/EqjGKsiIMCE?rel=0"), "EqjGKsiIMCE"); assert.equal(S.videoId("https://example.com/v"), null); assert.equal(S.videoId(""), null);
+});
+
+t("salle en image : un point de l'image par poste, dans le cadre", () => {
+  for(const k of Object.keys(S.ROOM)){ const at = S.ROOM[k].at; if(!at) continue; const p = S.project(at[0], at[1], at[2]); assert.ok(p[0] > 0 && p[0] < 100 && p[1] > 0 && p[1] < 100, k + " hors de l'image : " + p); }
+});
+
 console.log(failed ? `${failed} échec(s) sur ${n + failed}` : `${n} tests OK`);
 process.exit(failed ? 1 : 0);

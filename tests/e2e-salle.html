@@ -41,6 +41,8 @@
 <script src="../mobilite.js"></script>
 <script src="../mob-img.js"></script>
 <script src="../mobilite-ui.js"></script>
+<script src="../salle-calques.js"></script>
+<script src="../salle-ui.js"></script>
 <script src="../cycle-ui.js"></script>
 <script src="../app.js"></script>
 
@@ -66,7 +68,10 @@
     /* 2. vitrine : montage */
     window.PLSalleHandle = null;
     q('#tabbar [data-tab="salle"]').click(); await tick();
-    ok("route #/salle : écran de chargement immédiat", !!q("#salle .sl-loading"));
+    ok("onglet Salle : la salle en image, sans charger la 3D", !!q(".sv .sv-base") && !q("#salle") && !window.PLSalleHandle);
+    ok("l'ancienne salle 3D reste à un lien", !!q('.sv a[href="#/salle/3d"]'));
+    q('.sv a[href="#/salle/3d"]').click(); await tick();
+    ok("route #/salle/3d : écran de chargement immédiat", !!q("#salle .sl-loading"));
     ok("module chargé à la demande", await until(() => window.PLSalleHandle));
     let H = window.PLSalleHandle; await H.ready;
     let root = q("#salle"), d = H.debug;
@@ -140,11 +145,11 @@
     await goto("/"); await tick(200);
     ok("sortie : salle démontée, accueil rendu", !q("#salle") && !q(".sl-gl") && !!q(".libhead"));
     ok("le score saisi dans la Salle est gardé", S.readyFor(St.get(pid()), S.iso(new Date())).v === 20);
-    await goto("salle"); await goto("/"); await tick(400);
+    await goto("salle/3d"); await goto("/"); await tick(400);
     ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
 
     /* éditeur « Ton athlète » : depuis la vitrine, aperçu en direct, enregistré par profil */
-    d = await mountSalle("salle"); d.skipIntro(); await frames(2);
+    d = await mountSalle("salle/3d"); d.skipIntro(); await frames(2);
     ok("vitrine : bouton « Personnaliser ton athlète »", !!act("avatar"));
     window.PLSalleHandle = null; act("avatar").click();
     await until(() => window.PLSalleHandle); await window.PLSalleHandle.ready; await frames(3); d = window.PLSalleHandle.debug;
@@ -239,9 +244,8 @@
     ok("score saisi dans Ta semaine : même donnée que la Salle (85)", r.v === 85 && q(".cf-ready .cf-rv").textContent.trim() === "85" && !q("#cfready"));
     ok("Ta semaine : bol de régularité en anneau, vers la Salle", !!q('a.cf-bowl[href="#/salle/bol"]') && q(".cf-bowl svg").querySelectorAll("path").length >= 20);
     await goto("cf/s/w1s1"); await tick(100);
-    const l3d = q("a.cf-3d");
-    ok("séance : « Voir en 3D » sur le bloc de force", !!l3d && l3d.textContent === "Voir en 3D" && l3d.getAttribute("href") === "#/salle/b/w1s1/1" && l3d.closest(".cf-blk").classList.contains("k-strength"));
-    ok("séance : un seul lien 3D (le bloc de force)", document.querySelectorAll("a.cf-3d").length === 1);
+    ok("séance : plus de lien 3D, « Voir dans la salle » sur le bloc de force", !q("a.cf-3d") && !!q(".cf-blk.k-strength a.cf-room") && /^#\/salle\/s\/w1s1\/p\//.test(q(".cf-blk.k-strength a.cf-room").getAttribute("href")));
+    const l3d = { click(){ location.hash = "#/salle/b/w1s1/1"; } };   // la démo 3D d'un bloc reste joignable par son adresse
 
     /* 5. démo d'un bloc : le mouvement à la charge écrite, rien à cocher */
     St.save(pid(), S.setReady(St.get(pid()), today, 10));   // récupération basse : les charges ne bougent pas
@@ -269,7 +273,7 @@
     ok("démo depuis la fiche : retour vers la fiche, nom seul", q(".sl-hud a").getAttribute("href") === "#/cf/m/back_squat" && q(".sl-exname").textContent === "Back squat" && q(".sl-exload").hidden);
 
     /* 6. vitrine avec cycle : séance du jour à regarder, échelle exacte ; bol */
-    d = await mountSalle("salle"); d.skipIntro(); d.showPane("seance"); await frames(2);
+    d = await mountSalle("salle/3d"); d.skipIntro(); d.showPane("seance"); await frames(2);
     ok("vitrine : la séance du jour en tête de la bibliothèque, sans séries ni charges", el("exs").firstElementChild.textContent.includes("séance du jour") && el("exs").querySelector(".sl-mvb").matches('[data-ex][aria-pressed="true"]') && !/kg|×/.test(el("exs").textContent) && q(".sl-exload").hidden);
     ok("vitrine : renvoi vers Ta semaine pour suivre", el("exs").firstElementChild.textContent.includes("Ta semaine"));
     ok("bibliothèque : les mouvements du cycle renvoient à leur fiche", q('.sl-fiche[href="#/cf/m/back_squat"]') && q('.sl-fiche[href="#/cf/m/wall_ball"]') && !q('.sl-fiche[href="#/cf/m/barbell_curl"]'));

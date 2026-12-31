@@ -42,6 +42,9 @@
 <script src="../mobilite.js"></script>
 <script src="../mob-img.js"></script>
 <script src="../mobilite-ui.js"></script>
+<script src="../salle-data.js"></script>
+<script src="../salle-calques.js"></script>
+<script src="../salle-ui.js"></script>
 <script src="../cycle-ui.js"></script>
 <script src="../app.js"></script>
 
@@ -375,8 +378,8 @@
     document.getElementById("cfback").click(); await tick();
     ok("fiche : retour vers la séance", location.hash === "#/cf/s/w1s1");
     await goto("cf/m/back_squat");
-    const vid = document.querySelector("a.cf-vid");
-    ok("fiche : vidéo dans un nouvel onglet", !!vid && vid.target === "_blank" && /noopener/.test(vid.rel) && vid.href === "https://example.com/v");
+    const vid = document.querySelector("a.yt-ext");
+    ok("fiche : une vidéo hors YouTube s'ouvre dans un nouvel onglet", !!vid && vid.target === "_blank" && /noopener/.test(vid.rel) && vid.href === "https://example.com/v" && !document.querySelector(".yt-ap"));
     ok("fiche du lift : ton max", /120 kg/.test(document.querySelector(".cf-fmax").textContent));
     await goto("cf/m/bar_muscle_up");
     ok("fiche : une étape en cours", document.querySelectorAll(".cf-step.current").length === 1 && /Tu es ici/.test(document.querySelector(".cf-step.current").textContent));
@@ -387,6 +390,35 @@
     await CycleStore.importCycle(evil); await goto("cf/m/wall_ball");
     ok("fiche : contenu échappé", !document.getElementById("xss") && /<img/.test(document.querySelector("h1").textContent));
     await CycleStore.importCycle(makeSampleCycle(mon));
+
+    /* 8 bis. VIDÉOS YOUTUBE : aperçu dans la séance et la fiche, lecteur officiel au toucher, un seul à la fois */
+    const ytc = makeSampleCycle(mon); ytc.movements.back_squat.video = "https://www.youtube.com/watch?v=QmZAiBqPvZw"; ytc.movements.wall_ball.video = "https://youtu.be/EqjGKsiIMCE";
+    await CycleStore.importCycle(ytc);
+    const ay = CycleStore.getAthlete(), wasDone = ay.logs["cycle-1"].done.w1s1; PLCycle.unmarkDone(ay.logs["cycle-1"], "w1s1"); await CycleStore.saveAthlete(ay);
+    await goto("cf/s/w1s1");
+    const aps = [...document.querySelectorAll(".cf-blk .yt-ap")];
+    ok("séance : un aperçu YouTube par mouvement filmé, aucun lecteur chargé d'avance", aps.length === 2 && !document.querySelector("iframe") && /i\.ytimg\.com\/vi\/QmZAiBqPvZw\//.test(aps[0].querySelector("img").src));
+    ok("aperçu : cible d'au moins 120 × 70 px (règle YouTube)", aps.every(b => { const r = b.querySelector(".yt-vig").getBoundingClientRect(); return r.width >= 120 && r.height >= 67; }));
+    aps[0].click(); await tick();
+    const fr = document.querySelector(".yt.on iframe");
+    ok("toucher l'aperçu : lecteur YouTube sur place, sans cookie, avec l'en-tête Referer", !!fr && /^https:\/\/www\.youtube-nocookie\.com\/embed\/QmZAiBqPvZw\?/.test(fr.src) && fr.getAttribute("referrerpolicy") === "strict-origin-when-cross-origin" && !!document.getElementById("cfdone"));
+    ok("lecteur : 200 px de haut au moins, rien par-dessus", fr.offsetHeight >= 200 && fr.offsetWidth >= 200);
+    aps[1].click(); await tick();
+    ok("un seul lecteur à la fois", document.querySelectorAll("iframe").length === 1 && /EqjGKsiIMCE/.test(document.querySelector("iframe").src) && !aps[0].hidden);
+    await goto("cf/m/wall_ball");
+    ok("fiche : aperçu en grand, lecteur de la séance fermé", !!document.querySelector(".yt-list.big .yt-ap") && !document.querySelector("iframe"));
+    await goto("cf/s/w1s1");
+    const room = document.querySelector(".cf-blk.k-strength a.cf-room");
+    ok("séance : « Voir dans la salle » ouvre le poste du bloc", !!room && room.getAttribute("href") === "#/salle/s/w1s1/p/bar");
+    await goto("salle/s/w1s1/p/bar"); await tick(200);
+    ok("Salle : la pièce, la barre à la charge du jour et la fiche du poste", !!document.querySelector(".sv .sv-base") && [...document.querySelectorAll(".sv-l")].some(i => /rack-95\.webp$/.test(i.getAttribute("src"))) && /95 kg/.test(document.querySelector(".sv-sheet").textContent) && /Ton max 120 kg/.test(document.querySelector(".sv-sheet").textContent));
+    ok("Salle : la vidéo du poste, et on n'y coche rien", !!document.querySelector(".sv-sheet .yt-ap") && !document.querySelector(".sv [data-done], .sv input, .sv .cf-check"));
+    await goto("salle"); await tick(200);
+    ok("Salle : un point par poste de la séance du jour, le tableau, pas de débordement", document.querySelectorAll(".sv-spots a, .sv-spots button").length >= 2 && document.documentElement.scrollWidth <= innerWidth);
+    const an = CycleStore.getAthlete(); PLCycle.markDone(an.logs["cycle-1"], "w1s1", today()); await CycleStore.saveAthlete(an); await goto("salle/s/w1s1"); await tick(200);
+    ok("Salle : séance faite, la pièce passe à la nuit, rangée, avec la mobilité d'après séance", !!document.querySelector(".sv.nuit") && /nuit\.webp$/.test(document.querySelector(".sv-base").getAttribute("src")) && !document.querySelector(".sv-l") && !!document.querySelector('.sv a[href^="#/mob/"]'));
+    PLCycle.unmarkDone(an.logs["cycle-1"], "w1s1"); if(wasDone) PLCycle.markDone(an.logs["cycle-1"], "w1s1", wasDone); await CycleStore.saveAthlete(an);
+    await CycleStore.importCycle(makeSampleCycle(mon)); await goto("cf");
 
     /* 9c. PROGRAMMATION : Ton mois */
     await goto("cf");

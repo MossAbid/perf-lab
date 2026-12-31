@@ -357,7 +357,106 @@
     return { slots, weeks, held: slots.filter(s => s === "d" || s === "g").length, cracks: slots.filter(s => s === "x").length, cur: { done: curDone, n: curN } };
   }
 
-  const API = { ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
+  /* ---------- Salle en image : la pièce préparée pour une séance de la Programmation ----------
+     Une image de base (jour ou nuit) et un calque par élément sorti pour la séance ; la barre est chargée à la série de
+     travail du bloc de force en cours, au rack ou au sol. Repère de la pièce : x vers la droite, y vers le fond, z vers
+     le haut, en mètres ; `at` = point touché d'un poste. Rien d'écrit ici ne vient d'un cycle : seulement des
+     identifiants de mouvements, communs à la bibliothèque. */
+  const ROOM = {
+    bar: { name: "Barre", zoom: 1.75 }, rig: { name: "Barre de traction", at: [.84, 0, 2.5], r: 1, focus: [.8, 0, 2.05], zoom: 1.9 }, rings: { name: "Anneaux", at: [1.06, 0, 1.58], r: 1, focus: [.84, 0, 1.8], zoom: 2.3 },
+    rower: { name: "Rameur", at: [-1.5, -1.0, .8], focus: [-1.5, -.9, .5], zoom: 2 }, bike: { name: "Vélo", at: [1.22, -.55, 1.05], r: 1, focus: [1.25, -.55, .65], zoom: 2.1 },
+    ski: { name: "SkiErg", at: [-1.78, 1.2, 1.93], focus: [-1.78, 1.2, 1.25], zoom: 2 }, ball: { name: "Wall ball", at: [.4, -.42, .28], zoom: 2.4 },
+    db: { name: "Haltères", at: [1.05, -2.13, .1], r: 1, zoom: 2.4 }, kb: { name: "Kettlebell", at: [-1.02, -2.15, .22], zoom: 2.4 }, box: { name: "Box", at: [1.98, .3, .72], r: 1, focus: [1.9, .3, .4], zoom: 2.2 },
+    bench: { name: "Banc", at: [-.62, -.78, .47], focus: [-.62, -.62, .45], zoom: 2.2 }, mat: { name: "Tapis", at: [.05, -2.98, .05], zoom: 2 }
+  };
+  const BAR_AT = { rack: [-.95, -.1, 1.36], sol: [-.45, -1.5, .3] }, BAR_FOCUS = { rack: [-.62, -.1, 1.36], sol: [0, -1.5, .3] };
+  /* du fond vers l'avant : l'ordre d'empilement des calques */
+  const ROOM_ORDER = ["ski", "box", "rack", "ball", "bike", "bench", "rower", "sol", "db", "kb"];
+  const RACK_LIFTS = ["back_squat", "front_squat", "pause_front_squat", "overhead_squat", "push_press", "strict_press", "push_jerk", "bench_press"];
+  const MOVE_POSTE = {
+    bar: "back_squat front_squat pause_front_squat overhead_squat push_press strict_press push_jerk bench_press snatch power_snatch snatch_pull snatch_balance clean_and_jerk power_clean clean deadlift romanian_deadlift barbell_row barbell_curl",
+    rig: "pull_up chest_to_bar bar_muscle_up toes_to_bar dead_hang knee_raise band_pull_apart band_external_rotation band_leg_curl face_pull band_pass_through",
+    rings: "ring_row ring_dip ring_muscle_up", rower: "row", bike: "bike_erg assault_bike", ski: "ski_erg", ball: "wall_ball", box: "step_up box_step_over box_jump",
+    kb: "kettlebell_swing goblet_squat", db: "thruster db_snatch db_hang_clean db_push_press one_arm_db_row reverse_fly reverse_lunge farmer_hold", bench: "incline_db_press chest_supported_row dip",
+    mat: "push_up burpee plank side_plank dead_bug hollow_hold single_leg_glute_bridge air_squat handstand_push_up back_extension"
+  };
+  const POSTE_OF = {}; Object.keys(MOVE_POSTE).forEach(p => MOVE_POSTE[p].split(" ").forEach(id => { POSTE_OF[id] = p; }));
+  const NAME_POSTE = [[/kettlebell|\bkb\b/, "kb"], [/dumbbell|haltère|\bdb\b/, "db"], [/ring|anneaux/, "rings"], [/ski/, "ski"], [/bike|vélo/, "bike"], [/\brow(ing)?\b|rameur/, "rower"], [/wall.?ball/, "ball"],
+    [/box/, "box"], [/pull.?up|muscle.?up|toes.?to.?bar|traction|chest.?to.?bar/, "rig"], [/squat|press|snatch|clean|jerk|deadlift|arraché|épaulé/, "bar"]];
+  /* poste d'un mouvement : par son identifiant, sinon par son nom ; null s'il n'a pas sa place dans la pièce (course) */
+  function posteOf(id, name) {
+    if (POSTE_OF[id]) return POSTE_OF[id];
+    const n = (String(id).replace(/_/g, " ") + " " + (name || "")).toLowerCase(), hit = NAME_POSTE.find(([re]) => re.test(n));
+    return hit ? hit[1] : null;
+  }
+  const LOAD_MIN = 20, LOAD_MAX = 200;
+  /* charge montrée sur la barre : celle du programme, bornée aux calques qui existent (20 à 200 kg, par 2,5 kg) */
+  const barLoad = kg => kg == null || !(kg > 0) ? LOAD_MIN : Math.min(LOAD_MAX, Math.max(LOAD_MIN, round25(kg)));
+  const layerFile = n => n.replace("=", "-").replace(".", "_") + ".webp";
+  /* point de la pièce → position dans l'image, en % (caméra frontale à 7 m, décentrée : le mur reste droit) */
+  function project(x, y, z) { const k = 7 / (y + 7), H = 4.5 * 1800 / 1120; return [50 + x * k / 4.5 * 100, (H - 2.3 - (1.9 + (z - 1.9) * k)) / H * 100]; }
+  /* identifiant d'une vidéo YouTube, depuis les formes d'adresse courantes ; null pour une autre adresse */
+  function videoId(url) {
+    const m = /^https:\/\/(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})(?:[?&#]|$)/.exec(String(url || ""));
+    return m ? m[1] : null;
+  }
+  function findSession(cycle, sid) {
+    for (let wi = 0; wi < ((cycle && cycle.weeks) || []).length; wi++) {
+      const w = cycle.weeks[wi], i = (w.sessions || []).findIndex(s => s.id === sid);
+      if (i >= 0) return { s: w.sessions[i], wi, n: i + 1, of: w.sessions.length, bonus: false };
+      if (w.bonus && w.bonus.id === sid) return { s: w.bonus, wi, n: null, of: w.sessions.length, bonus: true };
+    }
+    return null;
+  }
+  /* séance que la Salle montre : celle faite aujourd'hui, sinon la prochaine de la file ; null hors cycle ou cycle fini */
+  function roomSession(C, cycle, athlete, todayISO) {
+    if (!C || !cycle) return null;
+    const log = (athlete && athlete.logs && athlete.logs[cycle.id]) || C.newLog(); let v;
+    try { v = C.weekView(cycle, log, todayISO); } catch (e) { return null; }
+    const all = cycle.weeks.reduce((a, w) => a.concat(w.sessions, w.bonus ? [w.bonus] : []), []);
+    const doneToday = all.filter(s => String((log.done || {})[s.id] || (log.bonus || {})[s.id] || "").slice(0, 10) === todayISO).pop();
+    return doneToday ? doneToday.id : v.nextId || null;
+  }
+  /* la pièce d'une séance : calques, barre, postes (blocs et mouvements de chacun), lignes du tableau */
+  function roomFor(C, cycle, athlete, sid) {
+    const f = C && findSession(cycle, sid); if (!f) return null;
+    const log = (athlete && athlete.logs && athlete.logs[cycle.id]) || C.newLog(), stamps = C.blockStamps(log, sid), maxes = (athlete && athlete.maxes) || {};
+    const done = !!(f.bonus ? (log.bonus || {})[sid] : (log.done || {})[sid]), mv = cycle.movements || {}, lifts = cycle.lifts || {};
+    const nameOf = id => String((mv[id] || lifts[id] || {}).name || id).replace(/\s*\(.*\)\s*$/, "");
+    const postes = {}, add = (p, i, id) => { const o = postes[p] || (postes[p] = { id: p, blocks: [], moves: [] }); if (!o.blocks.includes(i)) o.blocks.push(i); if (id && !o.moves.includes(id)) o.moves.push(id); };
+    const strength = [];
+    f.s.blocks.forEach((b, i) => {
+      if (b.kind === "warmup") return;
+      if (b.kind === "strength" && b.lift) {
+        const ls = C.strengthLines(cycle, maxes, b), top = ls.reduce((t, l, k) => Number(l.pct) >= Number(ls[t].pct) ? k : t, 0), l = ls[top] || {};
+        strength.push({ i, lift: b.lift, kg: l.kg == null ? null : l.kg, sets: l.sets, reps: l.reps, pct: l.pct, pos: RACK_LIFTS.includes(b.lift) ? "rack" : "sol" });
+        add("bar", i, b.lift);
+      }
+      (b.moves || []).forEach(id => { const p = posteOf(id, (mv[id] || {}).name); if (p) add(p, i, id); });
+    });
+    /* la barre suit le bloc de force en cours (le premier pas encore coché), sinon le dernier ; sans bloc de force, barre à vide au sol */
+    const cur = strength.find(x => !stamps[x.i]) || strength[strength.length - 1] || null;
+    const bar = postes.bar ? { pos: cur ? cur.pos : "sol", kg: cur ? cur.kg : null, show: barLoad(cur ? cur.kg : null), lift: cur ? cur.lift : null, block: cur ? cur.i : postes.bar.blocks[0],
+      sets: cur ? cur.sets : null, reps: cur ? cur.reps : null, pct: cur ? cur.pct : null } : null;
+    const want = Object.keys(postes).filter(p => p !== "bar" && ROOM_ORDER.includes(p));
+    if (strength.some(x => x.lift === "bench_press") && !want.includes("bench")) want.push("bench");
+    if (bar) want.push(bar.pos);
+    const layers = ROOM_ORDER.filter(k => want.includes(k)).flatMap(k => k === "rack" ? (bar.show > 20 ? ["rack=20", "rack=" + bar.show] : ["rack=20"])
+      : k === "sol" ? (bar.show > 40 ? ["sol=40", "sol=" + bar.show] : ["sol=" + bar.show]) : [k]);   // barre de référence, puis les disques par-dessus
+    const list = Object.keys(ROOM).filter(p => postes[p]).map(p => {
+      const o = postes[p], base = ROOM[p], at = p === "bar" ? BAR_AT[bar.pos] : base.at;
+      const tag = p === "bar" ? (bar.kg != null ? String(bar.kg).replace(".", ",") + " kg" : nameOf(bar.lift || o.moves[0])) : nameOf(o.moves[0]) + (o.moves.length > 1 ? " +" + (o.moves.length - 1) : "");
+      return { id: p, name: p === "bar" && bar.pos === "rack" ? "Rack" : base.name, at, r: p === "bar" ? 0 : base.r || 0, focus: p === "bar" ? BAR_FOCUS[bar.pos] : base.focus || at, zoom: base.zoom || 2.2, tag, blocks: o.blocks, moves: o.moves, done: o.blocks.every(i => !!stamps[i]) };
+    });
+    const kgs = v => String(v).replace(".", ",");
+    const board = f.s.blocks.map((b, i) => { if (b.kind === "warmup" || b.optional) return null; const x = strength.find(q => q.i === i);
+      return { text: x ? nameOf(x.lift) + ", " + x.sets + " × " + x.reps + (x.kg != null ? " à " + kgs(x.kg) + " kg" : "") : b.title, done: !!stamps[i] }; }).filter(Boolean);
+    const req = f.s.blocks.map((b, i) => b.optional ? -1 : i).filter(i => i >= 0), next = req.find(i => !stamps[i] && f.s.blocks[i].kind !== "warmup");
+    return { sid, title: f.s.title, wi: f.wi, n: f.n, of: f.of, bonus: f.bonus, done, bar, layers, postes: list, board, next: next == null ? null : next,
+      progress: { done: req.filter(i => stamps[i]).length, total: req.length } };
+  }
+
+  const API = { ROOM, ROOM_ORDER, posteOf, barLoad, layerFile, project, videoId, roomSession, roomFor, ZONES, zoneKey, adj, cfTip, round25, setsFor, loadFor, plateFor, rpeFor, seriesFor, restSeconds, motionFor, DEMO, librarySources, cycleSource, blockSource, moveSource, lastLoad,
     LOOK, BAG, TEES, WARDROBE, wearing, pieceTitle, DEFAULT_LOOK, normLook, lookOf, setAvatar,
     iso, addDays, monday, newSalle, norm, setReady, readyFor, addSession, mergeSalle, historyDays, weekTarget, bowlSlots };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
