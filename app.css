@@ -810,7 +810,12 @@ ul.mb-scroll{height:52vh}
 .mb-prose{display:flex;flex-direction:column;gap:var(--sp-3);overflow-y:auto}
 
 /* lecteur */
-.mb-play .mb-shot{width:min(100%,360px,34svh)}
+/* vidéo de la routine : toute la largeur de l'écran ; lecteur d'au moins 200 px de haut, rien devant (règles YouTube) */
+.mb-film{position:relative;margin:0 calc(-1 * var(--gutter));aspect-ratio:16/9;min-height:200px;overflow:hidden;background:var(--media)}
+.mb-film iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mb-video .yt-list{margin-top:0}
+.mb-video .yt-player{border-radius:var(--r-tile)}
+@media(min-width:700px){.mb-film{width:min(100%,82svh);margin:0 auto;border-radius:var(--r-card)}}
 .mb-clock{margin-top:var(--sp-4);text-align:center}
 .mb-phase{font-size:var(--fs-md);color:var(--muted)}
 .mb-play.hold .mb-phase{color:var(--accent);font-weight:var(--fw-bold)}

@@ -175,6 +175,34 @@
       ["Inspire par le nez : le ventre pousse dans le sol, le bas du dos se soulève.", "Expire deux fois plus longtemps que l'inspiration.", "Laisse le corps s'alourdir à chaque cycle."],
       "Respirer dans le haut de la poitrine.")
   ];
+  /* ---- vidéos ----
+     Une démonstration YouTube pour chaque position où quelque chose bouge (choix de Moss, 01/01) : [vidéo, chaîne]. Les onze autres se tiennent sans bouger : une photo dans la fiche suffit, et le texte pendant la routine.
+     Retenues : courtes, lisibles hors de YouTube, filmées en largeur (un Short ajoute ses boutons par-dessus), personne habillée, le geste sans long discours avant ; jamais une vidéo de GoWod. */
+  const VIDEOS = {
+    ankle_knee_to_wall: ["Clutk_VsgUY", "Live Lean TV"],
+    calf_roll: ["6f2LO5EeB0I", "NASM"],
+    couch_stretch: ["4Q25Wtdla-0", "Michael Braccio"],
+    half_kneeling_hip: ["EzEwkAau3vo", "Dr. Harris Choe"],
+    quad_roll: ["jBnOMlQsGp0", "Michael Braccio"],
+    low_lunge_rotation: ["HMwSlUVmF3M", "PGI"],
+    hamstring_floss: ["ldWQLBJ0Fww", "NorCal Strength and Conditioning"],
+    elephant_walk: ["KOm6UgF-yfo", "Sports Rehab Expert"],
+    pigeon: ["mjJOlwsVeW4", "NJD Sports Injury Centre"],
+    figure_four: ["JPW_wpjWS94", "lawlorchiro"],
+    ninety_ninety: ["cOX0t7buLkY", "ZOAR Fitness"],
+    frog: ["mJM02tklXrY", "Matty Graham"],
+    cossack: ["eqIkFLAG3Cc", "QuickCoach"],
+    deep_squat_hold: ["4pabcKldodc", "LionStrong Exercise Vault"],
+    supine_twist: ["OE_9WyifX18", "Your House Fitness"],
+    cat_cow: ["2tFpdTfIbKw", "Coastal Fitness"],
+    thoracic_opener: ["mRXo0G3JWzQ", "Fearless Pursuit Physical Therapy"],
+    thread_the_needle: ["Q4fKfxG33sY", "Tactical Athlete Performance"],
+    wall_slide: ["-fNqyIgFrr8", "CrossFit St. Charles"],
+    sleeper_stretch: ["HU6bdtdDess", "PT Jon"],
+    band_pass_through: ["fN84_sH7sAM", "TrainFTW"],
+    wrist_rocks: ["aXRX1Cq4UeM", "Brian Bochette"]
+  };
+  POSITIONS.forEach(p => { const v = VIDEOS[p.id]; if (v) p.video = { yt: v[0], by: v[1] }; });
   POSITIONS.find(p => p.id === "band_pass_through").alt = ["elastique"];   // bâton ou élastique : l'un des deux suffit
   const BY_ID = new Map(POSITIONS.map(p => [p.id, p]));
   const get = id => BY_ID.get(id) || null;

@@ -26,6 +26,13 @@ t("positions : les 9 fiches de mobilité de la bibliothèque de la Salle gardent
   ["wall_slide", "thoracic_opener", "doorway_pec_stretch", "couch_stretch", "pigeon", "low_lunge_rotation", "deep_squat_hold", "ankle_knee_to_wall", "legs_up_breathing"]
     .forEach(id => assert.ok(M.get(id), id));
 });
+t("vidéos : identifiants YouTube valides et uniques ; toute position qui bouge en a une", () => {
+  const v = M.POSITIONS.filter(p => p.video);
+  v.forEach(p => assert.ok(/^[\w-]{11}$/.test(p.video.yt) && p.video.by, p.id));
+  assert.equal(new Set(v.map(p => p.video.yt)).size, v.length);
+  M.POSITIONS.filter(p => p.kind === "mobilisation" || p.kind === "automassage").forEach(p => assert.ok(p.video, p.id));
+  assert.ok(!M.get("dead_hang").video && !M.get("crocodile_breathing").video);
+});
 t("zones : chacune a une position tenue (après) et le filtre couvre toutes les zones", () => {
   Object.keys(M.ZONES).forEach(z => assert.ok(M.POSITIONS.some(p => p.zones.includes(z) && p.when !== "avant"), z));
   const inAreas = Object.values(M.AREAS).flatMap(a => a.zones);

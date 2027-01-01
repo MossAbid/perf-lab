@@ -722,6 +722,10 @@
     ok("fiche position : retour vers la bibliothèque", back() === "#/mob/biblio");
     q$("#mobfav").click(); ok("favori : le cœur s'allume", q$("#mobfav").getAttribute("aria-pressed") === "true" && Backend.getMob().fav.join() === "couch_stretch");
     await goto("mob/fav"); ok("favoris : la position est listée", !!q$('#mobfavs [data-pos="couch_stretch"]'));
+    await goto("mob/p/low_lunge_rotation");
+    ok("fiche d'une position qui bouge : aperçu vidéo à la place de la photo, lecteur pas chargé d'avance", !!q$(".mb-video .yt-ap") && !q$(".mb-shot") && !q$("iframe") && /HMwSlUVmF3M/.test(q$(".yt-vig img").src));
+    q$(".yt-ap").click(); await tick(); ok("fiche Mobilité : la vidéo se lit sur place", /embed\/HMwSlUVmF3M\?/.test((q$(".yt.on iframe") || {}).src || ""));
+    await goto("mob/p/dead_hang"); ok("fiche d'une position tenue : la photo, pas de vidéo", !!q$(".mb-shot img") && !q$(".yt"));
     await goto("mob/p/inconnue"); await tick(); ok("position inconnue : retour à la bibliothèque", location.hash === "#/mob/biblio");
     /* protocoles personnels : créer, ordonner, lancer, modifier, supprimer */
     await goto("mob/edit/nouveau"); ok("protocole vide : enregistrement impossible", q$("#mobsave").disabled);
@@ -770,6 +774,8 @@
        && /Installe-toi · Côté gauche/.test(document.getElementById("mobphase").textContent) && document.getElementById("mobtime").textContent === String(PLMob.SWITCH));
     ok("lecteur : minuteur annoncé, commandes de 44 px", document.querySelector(".mb-clock").getAttribute("role") === "timer"
        && ["mobprev", "mobpause", "mobnext"].every(id => document.getElementById(id).getBoundingClientRect().height > 43.99));
+    const film = document.querySelector("#mobfilm iframe"), fb = film && film.getBoundingClientRect();
+    ok("lecteur : vidéo muette en boucle, au moins 200 px de haut, ni photo ni schéma", !!film && /autoplay=1&mute=1&loop=1&playlist=EzEwkAau3vo/.test(film.src) && film.getAttribute("referrerpolicy") === "strict-origin-when-cross-origin" && fb.width >= 200 && fb.height >= 200 && !document.querySelector(".mob .mb-pic, .mob img"));
     T += 3000; await tick(300);
     ok("lecteur : le temps s'écoule", document.getElementById("mobtime").textContent === String(PLMob.SWITCH - 3));
     T += PLMob.SWITCH * 1000; await tick(300);
@@ -779,8 +785,10 @@
     ok("lecteur : en pause, le temps ne bouge plus", st().paused && document.getElementById("mobtime").textContent === String(first.sec) && document.getElementById("mobpause").textContent === "Reprendre");
     document.getElementById("mobpause").click(); T += first.sec * 1000 + 100; await tick(300);
     ok("lecteur : fin du passage → même position, autre côté", st().i === 1 && st().phase === "prep" && document.querySelector("h1").textContent === first.name && /Côté droit/.test(document.getElementById("mobphase").textContent));
+    ok("lecteur : la vidéo ne repart pas de zéro au changement de phase ou de côté", document.querySelector("#mobfilm iframe") === film);
     document.getElementById("mobprev").click(); await tick();
     ok("lecteur : retour en arrière", st().i === 0 && st().phase === "prep");
+    await goto("mob/go/p-dead_hang"); await tick(50); ok("lecteur, position tenue : nom, chrono et consignes, sans photo ni vidéo", document.querySelector("h1").textContent === "Suspension passive" && !document.querySelector(".mob iframe, .mob img") && !!document.getElementById("mobtime") && document.querySelectorAll(".cf-cues li").length === 3);
     await goto("mob"); ok("quitter le lecteur : minuteur arrêté, rien d'enregistré", MobUI.state() === null && Backend.getMob() === null);
     await goto("mob/go/hanches"); await tick(100);
     for (let k = 0, n = st().parts; k < n; k++) { document.getElementById("mobnext").click(); await tick(20); }

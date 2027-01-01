@@ -22,10 +22,15 @@ const SalleUI = (() => {
   const LOGO = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5.5"/><path d="M11.2 5.6v8.8l7.6-4.4z"/></svg>';
 
   /* ---------- vidéos YouTube : aperçu, puis lecteur sur place ---------- */
+  /* vidéo d'une position de Mobilité (mobilite.js) ; un mouvement du cycle qui porte le même identifiant s'en sert s'il n'a pas la sienne */
+  function mobVideo(id){
+    const p = window.PLMob && PLMob.get(String(id).replace(/^mob:/, ""));
+    return p && p.video ? { name: p.name, by: p.video.by, url: "https://www.youtube.com/watch?v=" + p.video.yt } : null;
+  }
   /* vidéo d'un mouvement du cycle : sa fiche d'abord, sinon le mouvement de force du même nom */
   function videoOf(cycle, id){
-    const m = (cycle.movements || {})[id] || {}, l = (cycle.lifts || {})[id] || {}, url = m.video || l.video, yt = S.videoId(url);
-    return { id, name: short(m.name || l.name || id), yt, url: yt ? "https://www.youtube.com/watch?v=" + yt : /^https?:\/\//i.test(url || "") ? url : null, by: m.videoBy || l.videoBy || "" };
+    const m = (cycle.movements || {})[id] || {}, l = (cycle.lifts || {})[id] || {}, mob = mobVideo(id), own = m.video || l.video, url = own || (mob && mob.url), yt = S.videoId(url);
+    return { id, name: short(m.name || l.name || (mob && mob.name) || id), yt, url: yt ? "https://www.youtube.com/watch?v=" + yt : /^https?:\/\//i.test(url || "") ? url : null, by: m.videoBy || l.videoBy || (!own && mob && mob.by) || "" };
   }
   const photoOf = id => (window.MV_IMG && MV_IMG.src(id)) || "";
   /* big : aperçu en pleine largeur (Salle, fiche) ; sinon rangée compacte (séance). Un mouvement sans vidéo YouTube
@@ -218,7 +223,7 @@ const SalleUI = (() => {
   }
   function leave(){ closePlayers(); st = null; }
 
-  /* ---------- contrôle des vidéos du cycle ----------
+  /* ---------- contrôle des vidéos du cycle et de la Mobilité (identifiants « mob:<position> ») ----------
      Une vidéo retirée de YouTube n'a plus d'image (vignette grise de 120 px à la place) : on demande la petite image de chacune, au plus une fois par semaine
      et en ligne seulement. Le résultat reste sur l'appareil (perflab.yt.check = { t, cycle, dead: [{ id, name }] }) ;
      Ta semaine l'affiche. Une vidéo passée en privé garde son image : celle-là ne se voit pas d'ici. */
@@ -227,7 +232,7 @@ const SalleUI = (() => {
   const probe = yt => new Promise(done => { const tryOne = (names) => { const i = new Image();
     i.onload = () => i.naturalWidth > 120 ? done(true) : names.length ? tryOne(names) : done(false); i.onerror = () => names.length ? tryOne(names) : done(false);
     i.src = "https://i.ytimg.com/vi/" + yt + "/" + names.shift() + ".jpg"; }; tryOne(["mqdefault", "hqdefault"]); });
-  const videoIds = cycle => [...new Set(Object.keys(cycle.movements || {}).concat(Object.keys(cycle.lifts || {})))].map(id => videoOf(cycle, id)).filter(v => v.yt);
+  const videoIds = cycle => [...new Set(Object.keys(cycle.movements || {}).concat(Object.keys(cycle.lifts || {})))].concat(window.PLMob ? PLMob.POSITIONS.filter(p => p.video).map(p => "mob:" + p.id) : []).map(id => videoOf(cycle, id)).filter(v => v.yt);
   /* vidéos disparues connues pour ce cycle, celles dont le lien a changé depuis le contrôle en moins */
   function deadVideos(cycle){
     const c = readCheck(); if(!c || !cycle || c.cycle !== cycle.id) return [];
@@ -243,5 +248,5 @@ const SalleUI = (() => {
     return deadVideos(cycle);
   }
 
-  return { route, leave, videosHtml, closePlayers, checkVideos, deadVideos, state: () => st && { open: st.open, sid: st.room && st.room.sid, done: !!(st.room && st.room.done) } };
+  return { route, leave, videoOf, probe, videosHtml, closePlayers, checkVideos, deadVideos, state: () => st && { open: st.open, sid: st.room && st.room.sid, done: !!(st.room && st.room.done) } };
 })();

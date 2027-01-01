@@ -365,10 +365,16 @@ const MobUI = (() => {
     const inR = M.ROUTINES.filter(r => r.steps.includes(id)), fav = store().fav.includes(id), src = decodeURIComponent(prev);
     const from = /^mob\/(r|c|fav|activation|recuperation|quotidien)/.test(prev) ? [/^mob\/r\//.test(src) ? (resolve(src.slice(6)) || { name: "la routine" }).name : "écran précédent", "#/" + prev] : ["Bibliothèque", link("biblio")];
     page({ title: p.name, sub: esc(zoneNames(p.zones, 3)), back: from, action: icBtn("mobfav", "heart", "Favori", `aria-pressed="${fav}"`), foot: startLink("p-" + p.id, "Lancer · " + dur(p)) },
-      `<div class="mb-shot">${pic(IMG.position(p.id))}</div>${facts([M.KINDS[p.kind], dur(p) + (p.sides === 2 ? ", un passage par côté" : ""), M.EQUIP[p.equip] + (p.alt ? " ou " + p.alt.map(a => M.EQUIP[a].toLowerCase()).join(", ") : ""), WHEN[p.when]])}${text(p)}
+      `${filmed(p) || `<div class="mb-shot">${pic(IMG.position(p.id))}</div>`}${facts([M.KINDS[p.kind], dur(p) + (p.sides === 2 ? ", un passage par côté" : ""), M.EQUIP[p.equip] + (p.alt ? " ou " + p.alt.map(a => M.EQUIP[a].toLowerCase()).join(", ") : ""), WHEN[p.when]])}${text(p)}
       ${inR.length ? section("Dans les routines", rows(inR.map(r => row({ href: link("r", r.id), title: r.name, sub: M.minutesOf(r.steps.map(M.get)) + " min" })))) : ""}`);
     $("#mobfav").onclick = () => { const s = M.toggleFav(store(), id), on = s.fav.includes(id); save(s); $("#mobfav").setAttribute("aria-pressed", on); toast(on ? "Ajouté aux favoris." : "Retiré des favoris."); };
     bindStart();
+  }
+
+  /* fiche : la vidéo quand la position en a une (aperçu, puis lecture sur place : salle-ui.js), la photo sinon */
+  function filmed(p){
+    if(!p.video || typeof SalleUI === "undefined") return "";
+    return `<div class="mb-video">${SalleUI.videosHtml({ movements: {} }, [p.id], true)}</div>`;
   }
 
   /* ---------- une routine avant de la lancer ---------- */
@@ -427,16 +433,41 @@ const MobUI = (() => {
     const bar = $("#mobbar"); if(bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - play.left / total))})`;
   }
   const quitTo = r => r.single ? link("p", r.steps[0].id) : r.quit || link("r", r.key);
+  /* pendant la routine : la vidéo seule, muette et en boucle à côté du chrono (ni photo ni schéma, choix de Moss du 01/01).
+     Sans vidéo (position tenue, hors ligne, vidéo retirée de YouTube) : le nom, le chrono et les consignes. */
+  function film(p){
+    if(!p.video || gone.has(p.id) || navigator.onLine === false) return "";
+    const q = `autoplay=1&mute=1&loop=1&playlist=${p.video.yt}&playsinline=1&controls=0&rel=0`;
+    return `<div class="mb-film" id="mobfilm"><iframe src="https://www.youtube-nocookie.com/embed/${p.video.yt}?${q}" title="Vidéo YouTube : ${esc(p.name)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+  }
+  const gone = new Set();   // vidéos retirées de YouTube, constatées pendant une routine
+  function checkFilm(p){
+    if(!$("#mobfilm") || typeof SalleUI === "undefined") return;
+    SalleUI.probe(p.video.yt).then(ok => { if(ok || navigator.onLine === false) return;
+      gone.add(p.id); const f = $("#mobfilm"); if(f && play && play.parts[play.i].p === p) f.remove(); });
+  }
+  const phaseText = (phase, part) => (phase === "prep" ? "Installe-toi" : /^(mobilisation|automassage)$/.test(part.p.kind) ? "Bouge lentement" : part.p.kind === "respiration" ? "Respire" : "Tiens la position") + (part.side ? " · " + part.side : "");
+  const nextText = next => next ? "Ensuite : " + next.p.name + (next.side ? " · " + next.side.toLowerCase() : "") : "Dernier passage.";
+  const clockName = phase => phase === "prep" ? "Mise en place" : "Temps restant";
   function drawPlayer(){
+    /* même position (mise en place, puis passage, puis autre côté) : on change les textes sans toucher à la vidéo, qui repartirait de zéro */
+    if(play.drawn === play.parts[play.i].si && $("#mobphase")){
+      const part = play.parts[play.i];
+      const view = $(".mb-play"); view.classList.toggle("prep", play.phase === "prep"); view.classList.toggle("hold", play.phase === "hold");
+      $("#mobphase").textContent = phaseText(play.phase, part); $("#mobnextlab").textContent = nextText(play.parts[play.i + 1]);
+      $(".mb-clock").setAttribute("aria-label", clockName(play.phase));
+      drawTime(); return;
+    }
+    play.drawn = play.parts[play.i].si;
     const { r, parts, i, phase, paused } = play, part = parts[i], p = part.p, next = parts[i + 1], f = document.activeElement && document.activeElement.id;
     page({ title: p.name, sub: r.single ? esc(r.kicker) : `${esc(r.name)} · position ${part.si + 1} sur ${r.steps.length}`, back: ["arrêter la routine", quitTo(r)], cls: "mb-play " + phase,
       foot: `<button type="button" class="mb-btn mb-sq" id="mobprev" aria-label="Revenir en arrière">${svg(I.back)}</button>${primary(paused ? "Reprendre" : "Pause", `id="mobpause" aria-pressed="${paused}"`)}<button type="button" class="mb-btn mb-sq" id="mobnext" aria-label="Passer à la suite">${svg(I.chev)}</button>` },
-      `<div class="mb-shot">${pic(IMG.position(p.id))}</div>
-      <div class="mb-clock" role="timer" aria-label="${phase === "prep" ? "Mise en place" : "Temps restant"}">
-        <div class="mb-phase" id="mobphase">${phase === "prep" ? "Installe-toi" : "Tiens la position"}${part.side ? " · " + esc(part.side) : ""}</div>
+      `${film(p)}
+      <div class="mb-clock" role="timer" aria-label="${clockName(phase)}">
+        <div class="mb-phase" id="mobphase">${esc(phaseText(phase, part))}</div>
         <div class="mb-time" id="mobtime">${fmt(play.left / 1000)}</div>
         <div class="mb-track"><div class="mb-barre" id="mobbar"></div></div>
-        <p class="mb-next" id="mobnextlab">${next ? "Ensuite : " + esc(next.p.name) + (next.side ? " · " + esc(next.side.toLowerCase()) : "") : "Dernier passage."}</p>
+        <p class="mb-next" id="mobnextlab">${esc(nextText(next))}</p>
       </div>${text(p)}`);
     $("#mobpause").onclick = () => { try{ unlockAudio(); }catch(e){}
       if(play.paused) resume(); else { play.left = Math.max(0, play.end - now()); play.paused = true; }
@@ -444,7 +475,7 @@ const MobUI = (() => {
     $("#mobnext").onclick = () => advance(true);
     $("#mobprev").onclick = back;
     if(/^mob(prev|next|pause)$/.test(f || "")) document.getElementById(f).focus({ preventScroll: true });
-    drawTime();
+    drawTime(); checkFilm(p); window.scrollTo(0, 0);
   }
   function finish(){
     const { r } = play, min = M.minutesOf(r.steps);

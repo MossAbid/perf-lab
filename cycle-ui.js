@@ -442,7 +442,7 @@ const CycleUI = (() => {
   const moveHref = id => "#/cf/m/" + encodeURIComponent(id);
   /* une ligne par mouvement du bloc, vers sa fiche : c'est là que sont les explications et la vidéo (choix de Moss, 01/01 :
      plus d'aperçus dans la séance). Ids absents de movements ignorés. */
-  const hasYt = (cycle, id) => !!(window.PLSalle && PLSalle.videoId(((cycle.movements || {})[id] || {}).video || ((cycle.lifts || {})[id] || {}).video));
+  const hasYt = (cycle, id) => typeof SalleUI !== "undefined" && !!SalleUI.videoOf(cycle, id).yt;
   function movesHtml(cycle, ids){
     const mv = cycle.movements || {}, ok = (ids || []).filter((id, i, l) => mv[id] && l.indexOf(id) === i);
     return ok.length ? `<div class="cf-moves">${ok.map(id => { const v = hasYt(cycle, id);
@@ -452,7 +452,7 @@ const CycleUI = (() => {
   function deadHtml(cycle){
     const d = typeof SalleUI !== "undefined" && SalleUI.deadVideos ? SalleUI.deadVideos(cycle) : [];
     return d.length ? `<div class="cf-note cf-dead" role="status"><b>${d.length > 1 ? d.length + " vidéos ne sont plus" : "Une vidéo n'est plus"} sur YouTube.</b>
-      <p>${d.map(v => (cycle.movements || {})[v.id] ? `<a href="${moveHref(v.id)}">${esc(v.name)}</a>` : esc(v.name)).join(", ")}. En attendant un nouveau lien, la fiche montre la photo.</p></div>` : "";
+      <p>${d.map(v => /^mob:/.test(v.id) ? `<a href="#/mob/p/${esc(v.id.slice(4))}">${esc(v.name)}</a>` : (cycle.movements || {})[v.id] ? `<a href="${moveHref(v.id)}">${esc(v.name)}</a>` : esc(v.name)).join(", ")}. En attendant un nouveau lien, la fiche montre la photo.</p></div>` : "";
   }
   function watchVideos(cycle){
     if(typeof SalleUI === "undefined" || !SalleUI.checkVideos) return;
@@ -785,7 +785,7 @@ const CycleUI = (() => {
     const lv = [["rx", "RX", m.rx], ["int", "INT", m.int]].filter(x => x[2])
       .map(([k, l, t]) => `<div class="cf-fl"><span class="cf-lvp lv-${k}">${l}</span><span>${esc(t)}</span></div>`).join("");
     /* la photo ne double pas la vidéo : elle ne s'affiche que sans vidéo YouTube (elle reste l'image de secours de l'aperçu) */
-    const ph = window.MV_IMG && MV_IMG.src(id), hasYt = !!(window.PLSalle && PLSalle.videoId(m.video || ((cycle.lifts || {})[id] || {}).video)), photo = ph && !hasYt ? `<img class="cf-photo" src="${ph}" alt="${esc(m.name)}, démonstration en photo" width="800" height="800" decoding="async">` : "";
+    const ph = window.MV_IMG && MV_IMG.src(id), photo = ph && !hasYt(cycle, id) ? `<img class="cf-photo" src="${ph}" alt="${esc(m.name)}, démonstration en photo" width="800" height="800" decoding="async">` : "";
     shell(CAT[m.cat] || "Fiche", esc(m.name), `
       ${photo}${max}${video}
       ${m.level ? `<div class="cf-flevel"><div class="cf-lab">Ton niveau</div><p>${esc(m.level)}</p></div>` : ""}
