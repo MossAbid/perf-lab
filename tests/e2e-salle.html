@@ -69,6 +69,10 @@
     window.PLSalleHandle = null;
     q('#tabbar [data-tab="salle"]').click(); await tick();
     ok("onglet Salle : la salle en image, sans charger la 3D", !!q(".sv .sv-base") && !q("#salle") && !window.PLSalleHandle);
+    ok("3D retirée : plus de lien dans la Salle", !q('.sv a[href="#/salle/3d"]'));
+    await goto("salle/3d"); await tick(200);
+    ok("3D retirée : l'ancienne adresse ramène à la Salle en image", location.hash === "#/salle" && !!q(".sv") && !q("#salle"));
+    window.CONFIG.DEMO_3D = true; await goto("/"); await goto("salle"); await tick(100);   // la suite vérifie le code gardé
     ok("l'ancienne salle 3D reste à un lien", !!q('.sv a[href="#/salle/3d"]'));
     q('.sv a[href="#/salle/3d"]').click(); await tick();
     ok("route #/salle/3d : écran de chargement immédiat", !!q("#salle .sl-loading"));
@@ -276,6 +280,14 @@
     ok("la Salle n'a rien noté (ni journal du cycle, ni journal propre)", !((CycleStore.getAthlete().logs[cyc.id] || {}).blocks || {}).w1s1 && S.norm(St.get(pid())).sessions.length === 0);
 
     /* fiche mouvement : démo 3D si le mouvement est animé */
+    window.CONFIG.DEMO_3D = false; await goto("cf/m/back_squat"); await tick(100);
+    ok("3D retirée : plus de « Voir en 3D » dans la fiche", !!q("h1") && !q("a.cf-3d") && !/en 3D/.test(q("#app").textContent));
+    await goto("salle/f/back_squat"); await tick(200);
+    ok("3D retirée : l'ancienne adresse de la démo ramène à la fiche", location.hash === "#/cf/m/back_squat" && !q("#salle"));
+    await goto("salle/b/w1s1/1"); await tick(200);
+    ok("3D retirée : l'ancienne adresse du bloc ramène à la séance", location.hash === "#/cf/s/w1s1" && !q("#salle"));
+    d = await mountSalle("salle/bol"); ok("3D retirée : le bol s'ouvre toujours", d.state.pane === "bol");
+    window.CONFIG.DEMO_3D = true; await goto("/");
     await goto("cf/m/back_squat"); await tick(100);
     ok("fiche animée : « Voir en 3D »", q("a.cf-3d") && q("a.cf-3d").getAttribute("href") === "#/salle/f/back_squat");
     await goto("cf/m/wall_ball"); await tick(100);

@@ -197,7 +197,7 @@ window.addEventListener("hashchange", route);
 
 /* ---- SALLE (mode 3D) ----
    #/salle, #/salle/s/…, #/salle/p/… : la Salle en image (salle-ui.js). Ce qui suit est l'ancienne Salle 3D, gardée
-   derrière #/salle/3d et ses routes de démo.
+   derrière #/salle/3d et ses routes de démo, éteintes depuis le 01/01/2027 (CONFIG.DEMO_3D) ; seul #/salle/bol reste ouvert.
    L'écran part tout de suite ; three.js et la scène (salle/salle.js) ne sont chargés qu'ici, à la demande.
    #/salle/3d : vitrine (récupération, séance du jour à regarder, exemples, bol) ; on n'y coche rien.
    #/salle/b/<séance>/<bloc> : démo du mouvement d'un bloc de force, à sa charge écrite (bouton « Voir en 3D »
@@ -213,6 +213,11 @@ const persoOn = ()=> !!(window.CONFIG||{}).PERSO_ATHLETE;
 const SALLE_V = "47";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
+  /* démos 3D retirées (config.js) : une ancienne adresse mène à l'écran d'aujourd'hui ; seul le bol reste servi ici */
+  if(!(window.CONFIG||{}).DEMO_3D && h !== "salle/bol" && h !== "salle/avatar"){
+    const o = /^salle\/([bf])\/([^/]+)/.exec(h);
+    location.replace(o ? (o[1]==="f" ? "#/cf/m/" : "#/cf/s/") + o[2] : typeof SalleUI !== "undefined" ? "#/salle" : "#/"); return;
+  }
   if(h === "salle/avatar" && !persoOn()){ location.replace("#/moi"); return; }
   setAccent("var(--cf-accent)");
   const S=window.PLSalle, St=window.PLSalleStore, pid=Backend.activeProfile(), C=window.PLCycle;

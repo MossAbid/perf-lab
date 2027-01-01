@@ -64,11 +64,11 @@ const CycleUI = (() => {
         : v.state === "finished" ? `${esc(cycle.title)} terminé.`
         : v.nextId ? `Prochaine : ${esc(v.sessions.find(s => s.id === v.nextId).title)}.`
         : "Semaine bouclée. Reste le team WOD.";
-      meta = `Semaine ${v.weekIndex + 1}/${cycle.weeks.length} · ${done}/4`;
+      meta = `Semaine ${v.weekIndex + 1} sur ${cycle.weeks.length} · ${done}/${v.sessions.length} séances`;
     }
     return `<a class="card cfcard" href="#/cf" data-cf>
       <div class="tag">Programmation</div>
-      <div class="ct">Ta semaine</div>
+      <div class="ct">Ton cycle CrossFit</div>
       <div class="cb">${blurb}</div>
       <div class="cs">${meta}</div>
     </a>`;
@@ -777,7 +777,7 @@ const CycleUI = (() => {
       max = `<div class="cf-fmax">${mx ? `Ton max : <b>${fmtKg(mx.kg)}</b> · ${ddmm(mx.d)}${mx.derived ? " · estimé" : ""}`
         : `Pas encore de max · <a href="#/cf/max">Saisis ton max</a>`}</div>`;
     }
-    const s3d = window.PLSalle && PLSalle.moveSource(cycle, id) ? `<a class="cf-flink cf-3d" href="#/salle/f/${encodeURIComponent(id)}">Voir en 3D</a>` : "";
+    const s3d = (window.CONFIG || {}).DEMO_3D && window.PLSalle && PLSalle.moveSource(cycle, id) ? `<a class="cf-flink cf-3d" href="#/salle/f/${encodeURIComponent(id)}">Voir en 3D</a>` : "";
     const video = videosHtml(cycle, [id], true) + (s3d ? `<div class="cf-links">${s3d}</div>` : "");
     const steps = (m.progression || []).map(p => `<div class="cf-step ${esc(p.state)}">
       <span class="cf-dot">${p.state === "done" ? "✓" : ""}</span><span class="cf-stext">${esc(p.text)}</span>

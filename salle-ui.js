@@ -163,10 +163,11 @@ const SalleUI = (() => {
       <a class="sv-cta" href="${sessHref(room.sid)}">${p.done ? "Revoir la séance" : "Cocher dans la séance"}</a></div>`;
   }
 
+  const old3d = () => (window.CONFIG || {}).DEMO_3D ? `<a class="sv-old" href="#/salle/3d">Ancienne salle 3D</a>` : "";   // ancienne Salle 3D : éteinte, voir config.js
   function emptyHtml(msg, link){
     return `<div class="sv" id="sv"><header class="sv-top"><div><span class="sv-k">Salle</span><b>La salle t'attend</b></div></header>
       <div class="sv-stage"><div class="sv-scene" id="svscene"><div class="sv-world" id="svworld"><img class="sv-base" src="${DIR}jour.webp" alt="La salle, vide"></div>
-        <div class="sv-msg"><p>${msg}</p>${link}</div><a class="sv-old" href="#/salle/3d">Ancienne salle 3D</a></div></div></div>`;
+        <div class="sv-msg"><p>${msg}</p>${link}</div>${old3d()}</div></div></div>`;
   }
   function render(x, room, auto, nextId){
     const done = room.done, kicker = `Semaine ${room.wi + 1} · ${room.bonus ? "bonus" : "séance " + room.n + " sur " + room.of}`;
@@ -178,7 +179,7 @@ const SalleUI = (() => {
       <div class="sv-stage"><div class="sv-scene" id="svscene"><div class="sv-world" id="svworld">
         <img class="sv-base" src="${DIR}${done ? "nuit" : "jour"}.webp" alt="${done ? "La salle, de nuit, rangée après la séance" : "La salle préparée pour la séance " + esc(room.title)}">
         ${done ? "" : room.layers.map(layerImg).join("")}${boardHtml(room)}<div class="sv-spots" id="svspots">${spotsHtml(room, auto)}</div>
-      </div>${nx}<a class="sv-old" href="#/salle/3d">Ancienne salle 3D</a></div>
+      </div>${nx}${old3d()}</div>
       <section class="sv-detail" id="svdetail" inert><div class="sv-bar" id="svbar"><a class="sv-back" id="svback" href="${href(auto ? null : room.sid)}">${CHEV}<span>La salle</span></a></div><div class="sv-sheet" id="svsheet" tabindex="-1"></div></section></div>
     </div>`;
   }
