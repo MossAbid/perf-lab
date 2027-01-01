@@ -52,6 +52,7 @@ const SalleUI = (() => {
       n.querySelector(".yt-ap").hidden = false; n.querySelector(".yt-under").hidden = true; });
   }
   function play(box){
+    if(box.classList.contains("dead")) return;
     if(navigator.onLine === false){ toast("La vidéo a besoin du réseau."); return; }
     closePlayers(box);
     const id = box.dataset.yt, f = document.createElement("div"); f.className = "yt-player";
@@ -63,6 +64,9 @@ const SalleUI = (() => {
   /* aperçu absent (pas de grande image, ou hors ligne) : l'image standard de la vidéo, puis la photo du mouvement */
   document.addEventListener("error", e => { const i = e.target; if(!i || i.tagName !== "IMG" || !i.closest || !i.closest(".yt-vig")) return;
     const next = i.dataset.alt || i.dataset.ph; if(i.dataset.alt) delete i.dataset.alt; else delete i.dataset.ph;
+    /* en ligne et plus aucune image chez YouTube : la vidéo a été retirée. Plus de lecteur, la photo du mouvement reste. */
+    if(/ytimg\.com\/vi\/[^/]+\/hqdefault/.test(i.src) && navigator.onLine !== false){ const box = i.closest(".yt");
+      box.classList.add("dead"); box.querySelector(".yt-ap").disabled = true; box.querySelector(".yt-logo").textContent = "Vidéo indisponible"; }
     if(next) i.src = next; else i.hidden = true; }, true);
   /* YouTube sert une vignette grise de 120 px quand la grande image n'existe pas */
   document.addEventListener("load", e => { const i = e.target; if(i && i.tagName === "IMG" && i.closest && i.closest(".yt-vig") && i.naturalWidth && i.naturalWidth <= 120 && i.dataset.alt){ const a = i.dataset.alt; delete i.dataset.alt; i.src = a; } }, true);

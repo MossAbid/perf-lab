@@ -407,6 +407,10 @@
     ok("un seul lecteur à la fois", document.querySelectorAll("iframe").length === 1 && /EqjGKsiIMCE/.test(document.querySelector("iframe").src) && !aps[0].hidden);
     await goto("cf/m/wall_ball");
     ok("fiche : aperçu en grand, lecteur de la séance fermé", !!document.querySelector(".yt-list.big .yt-ap") && !document.querySelector("iframe"));
+    ok("fiche avec vidéo : pas de photo en double", !document.querySelector(".cf-photo"));
+    { const im = document.querySelector(".yt-list.big .yt-vig img"), box = im.closest(".yt"); delete im.dataset.alt; im.src = "https://i.ytimg.com/vi/EqjGKsiIMCE/hqdefault.jpg"; im.dispatchEvent(new Event("error"));
+      box.querySelector(".yt-ap").click(); await tick();
+      ok("vidéo retirée de YouTube : « Vidéo indisponible », la photo du mouvement, pas de lecteur", box.classList.contains("dead") && /Vidéo indisponible/.test(box.textContent) && /img\/mvt\/wall_ball\.webp$/.test(im.getAttribute("src")) && !document.querySelector("iframe")); }
     await goto("cf/s/w1s1");
     const room = document.querySelector(".cf-blk.k-strength a.cf-room");
     ok("séance : « Voir dans la salle » ouvre le poste du bloc", !!room && room.getAttribute("href") === "#/salle/s/w1s1/p/bar");
