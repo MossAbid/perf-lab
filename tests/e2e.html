@@ -795,7 +795,7 @@
     await goto("moi"); await tick(100);
     const moss = Backend.activeProfile() === "moss";
     ok("Moi : onglet actif, profils, sauvegarde, thème", cur().trim() === "Moi" && document.querySelectorAll("[data-prof]").length === 2 && !!document.getElementById("backup") && document.querySelectorAll("[data-theme-opt]").length === 3);
-    ok("Moi : régularité et athlète pour tous, max et stats pour la Programmation", !!document.querySelector('a[href="#/salle/bol"]') && !!document.querySelector('a[href="#/salle/avatar"]') && !!document.querySelector('a[href="#/cf/max"]') === moss && !!document.querySelector('a[href="#/cf/stats"]') === moss);
+    ok("Moi : régularité pour tous, plus d'athlète, max et stats pour la Programmation", !!document.querySelector('a[href="#/salle/bol"]') && !document.querySelector('a[href="#/salle/avatar"]') && !/athlète|vestiaire/i.test(document.getElementById("app").textContent) && !!document.querySelector('a[href="#/cf/max"]') === moss && !!document.querySelector('a[href="#/cf/stats"]') === moss);
     const other = [...document.querySelectorAll("[data-prof]")].find(b => b.dataset.prof !== Backend.activeProfile()), mine = Backend.activeProfile();
     other.click(); for (let i = 0; i < 40 && Backend.activeProfile() !== other.dataset.prof || !document.querySelector('.profbtn.active[data-prof="' + other.dataset.prof + '"]'); i++) { await tick(50); if (i > 40) break; }
     ok("Moi : changer de profil reste sur l'écran Moi", location.hash.replace("/", "") === "#moi" && Backend.activeProfile() === other.dataset.prof && document.querySelector(".profbtn.active").dataset.prof === other.dataset.prof && cur().trim() === "Moi");

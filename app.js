@@ -205,12 +205,15 @@ window.addEventListener("hashchange", route);
    lit et se coche dans « Ta semaine », le seul journal. #/salle/avatar : éditeur « Ton athlète » (par profil).
    Le bol lit l'historique réel : journal des bibliothèques, séances de la Programmation. */
 let salleHandle=null;
+/* personnalisation de l'athlète (éditeur, vestiaire, sac) : de côté, voir config.js. Les données enregistrées ne sont pas touchées. */
+const persoOn = ()=> !!(window.CONFIG||{}).PERSO_ATHLETE;
 /* version du module de la Salle dans son URL : un navigateur qui garde un ancien salle.js en cache HTTP
    (vu sur iPhone le 15/11, copie servie sans service worker) charge forcément le nouveau.
    À changer à chaque modification de salle/salle.js (le service worker retrouve la copie hors ligne sans la requête). */
-const SALLE_V = "46";
+const SALLE_V = "47";
 function leaveSalle(){ if(salleHandle){ salleHandle.unmount(); salleHandle=null; } }
 function renderSalle(h){
+  if(h === "salle/avatar" && !persoOn()){ location.replace("#/moi"); return; }
   setAccent("var(--cf-accent)");
   const S=window.PLSalle, St=window.PLSalleStore, pid=Backend.activeProfile(), C=window.PLCycle;
   const moss = !!CF && pid==="moss";
@@ -235,7 +238,7 @@ function renderSalle(h){
   const root=$("#salle");
   /* tableau des max de la Salle : le dernier max noté de chaque mouvement du cycle */
   const records = cycle && athlete ? Object.keys(athlete.maxes||{}).map(id=>{ const e=(athlete.maxes[id]||[])[0], l=(cycle.lifts||{})[id]; return e && l && e.kg ? { name:String(l.name||id).replace(/\s*\(.*\)\s*$/,""), kg:e.kg } : null; }).filter(Boolean) : [];
-  const ctx = { profile:pid, sources, back, block, move, avatar, records, fiches: cycle ? Object.keys(cycle.movements||{}) : [], pane: h==="salle/bol" ? "bol" : null,
+  const ctx = { profile:pid, sources, back, block, move, avatar, perso:persoOn(), records, fiches: cycle ? Object.keys(cycle.movements||{}) : [], pane: h==="salle/bol" ? "bol" : null,
     getSalle:()=>St.get(pid), saveSalle:b=>St.save(pid,b), syncSalle:()=>St.sync(pid).then(r=>r.blob), cloud:()=>St.isCloud(pid),
     history:salle=>{ const days=S.historyDays(Backend.getLog(), athlete, salle); return { days, since:[...days].sort()[0]||today(), target:S.weekTarget(cycles, S.norm(salle).perWeek) }; } };
   import("./salle/salle.js?v=" + SALLE_V).then(mod=>{
@@ -345,7 +348,7 @@ function renderMoi(){
           + card("#/cf/stats", "Programmation", "Tes stats", "Le cycle, tes metcons et ta force, semaine après semaine.")
           + card("#/cf/mois", "Programmation", "Ton mois", "Le calendrier de tes séances.") : ""}
         ${card("#/salle/bol", "Régularité", "Ton bol", "Une pièce par séance tenue, une fissure dorée par séance rattrapée.")}
-        ${card("#/salle/avatar", "Salle", "Ton athlète", "Corps, visage, vestiaire et sac de ton personnage.")}
+        ${persoOn() ? card("#/salle/avatar", "Salle", "Ton athlète", "Corps, visage, vestiaire et sac de ton personnage.") : ""}
       </div>
     </main>
     ${themesHtml()}

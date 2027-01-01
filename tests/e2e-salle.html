@@ -148,6 +148,17 @@
     await goto("salle/3d"); await goto("/"); await tick(400);
     ok("démontage pendant le chargement : pas de salle fantôme", !q("#salle") && !q(".sl-gl"));
 
+    /* personnalisation mise de côté (CONFIG.PERSO_ATHLETE = false) : plus d'entrée, données gardées ; puis l'éditeur archivé, rallumé */
+    const avant = JSON.stringify(St.get(pid()));
+    d = await mountSalle("salle/3d"); d.skipIntro(); await frames(2);
+    ok("perso de côté : ni bouton, ni sac, tenue par défaut", !act("avatar") && !d.sac.group.visible && JSON.stringify(d.look) === JSON.stringify(S.normLook({})));
+    await goto("salle/avatar"); await tick(200);
+    ok("perso de côté : l'adresse de l'éditeur ramène à Moi", location.hash === "#/moi" && !q("#salle"));
+    d = await mountSalle("salle/bol"); await frames(3);
+    ok("perso de côté : le bol s'ouvre seul, sans athlète ni onglets", !q('.sl-pane[data-p="bol"]').hidden && !d.athlete.group.visible && q(".sl-seg").hidden);
+    await goto("/"); await tick(300);
+    ok("perso de côté : rien d'effacé dans le profil", JSON.stringify(St.get(pid())) === avant);
+    window.CONFIG.PERSO_ATHLETE = true;
     /* éditeur « Ton athlète » : depuis la vitrine, aperçu en direct, enregistré par profil */
     d = await mountSalle("salle/3d"); d.skipIntro(); await frames(2);
     ok("vitrine : bouton « Personnaliser ton athlète »", !!act("avatar"));
@@ -229,6 +240,8 @@
     const saved = S.lookOf(St.get(pid()));
     ok("enregistré dans le profil (blob salle)", saved.sex === "m" && saved.render === "mixte" && saved.skin === "#7e4e33" && saved.beard === "pleine" && saved.tee === "#16181b" && saved.teePrint === "norep" && saved.top === "tee" && saved.ink === "ton" && saved.bottom === "cuissard" && saved.sockH === "high" && saved.shoeType === "lift" && saved.sole === "#16181b" && saved.belt === true && saved.cap === false && saved.trim === "#2f2f2e" && saved.bagColor === "#b8382c" && saved.patches.join() === "jour1,base,chalk" && saved.items.join() === "maniques,magnesie,poignets");
     await goto("/"); await tick(200);
+
+    window.CONFIG.PERSO_ATHLETE = false;
 
     /* 4. Ta semaine : récupération (information seulement), bol, lien 3D */
     const t0 = new Date(), mon = S.addDays(today, -((t0.getDay() + 6) % 7));

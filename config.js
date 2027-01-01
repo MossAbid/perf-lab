@@ -10,6 +10,10 @@
     des règles RLS définies dans schema.sql.)
    ===================================================================== */
 window.CONFIG = {
+  // Personnalisation de l'athlète (éditeur, vestiaire, boutique, sac) : mise de côté à la demande de Moss le 01/01/2027.
+  // true la remet telle quelle : carte « Ton athlète » dans Moi, éditeur #/salle/avatar, sac dans la Salle 3D.
+  PERSO_ATHLETE: false,
+
   SUPABASE_URL: "",      // ex: "https://xxxxxxxx.supabase.co"
   SUPABASE_ANON_KEY: "", // ex: "eyJhbGciOi..."
 

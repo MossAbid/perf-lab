@@ -9,6 +9,8 @@
      l'athlète montre le mouvement, rien d'autre. Aucune consigne de la Programmation n'apparaît dans la
      Salle (ni séries, ni charges, ni tableau du jour : choix de Moss, 15/11) ; la barre est seulement
      chargée à la charge de travail du bloc, pour le réalisme. La séance se lit et se coche dans « Ta semaine ».
+   ctx.perso (CONFIG.PERSO_ATHLETE) : faux = personnalisation mise de côté (01/01/2027) : ni éditeur, ni sac, athlète
+   par défaut dans les démos, et le bol (#/salle/bol) s'ouvre seul, sans athlète ni onglets.
    Les données et les règles (thermostat, bol, correspondance des mouvements) viennent de
    salle-data.js (window.PLSalle) ; ici : rendu, caméra, animation, interface.
    ========================================================================== */
@@ -66,7 +68,7 @@ async function run(root, ctx, h) {
     </div>
     <div class="sl-tools">
       <button class="sl-icon sl-glass" data-act="recenter" aria-label="Recentrer la vue">${svg("target")}</button>
-      ${ctx.block || ctx.avatar ? "" : `<button class="sl-icon sl-glass" data-act="avatar" aria-label="Personnaliser ton athlète">${svg("me")}</button>`}
+      ${ctx.block || ctx.avatar || !ctx.perso ? "" : `<button class="sl-icon sl-glass" data-act="avatar" aria-label="Personnaliser ton athlète">${svg("me")}</button>`}
       <button class="sl-icon sl-glass" data-act="board" aria-pressed="false" aria-label="Voir le tableau du jour">${svg("board")}</button>
       <button class="sl-icon sl-glass" data-act="sound"></button>
     </div>
@@ -131,8 +133,8 @@ async function run(root, ctx, h) {
   const sources = (ctx.sources || []).concat(D.DEMO);
   let salle = ctx.getSalle();
   const r0 = D.readyFor(salle, today);
-  const BLK = !!ctx.block, AV = !!ctx.avatar;
-  let look = D.lookOf(salle);
+  const BLK = !!ctx.block, AV = !!ctx.avatar, PERSO = !!ctx.perso, SOLO = !PERSO && ctx.pane === "bol";   // SOLO : le bol seul
+  let look = PERSO ? D.lookOf(salle) : D.normLook({});
   const state = { ready: r0.v, readyToday: r0.today, override: false, pane: BLK ? "bloc" : AV ? "avatar" : ctx.pane || "recup", board: false, restUntil: 0 };
   /* la séance du jour d'abord, sinon le dernier exemple regardé */
   let src = sources.find(s => s.cycle) || sources.find(s => s.id === ui.src) || sources[0], ses = src.sessions.find(s => s.id === ui.ses) || src.sessions[0], ex = ses.ex.find(e => e.id === ui.ex) || ses.ex[0];
@@ -186,7 +188,7 @@ async function run(root, ctx, h) {
   const fx = createParticles(scene, quality === "low" ? 60 : 180, BEAM);
   /* le coin de l'athlète (écran test) : banc et sac à droite du plateau, entre le plateau et le tapis, hors du passage */
   const SAC_POS = [1.61, 0, .57], sac = createSac(D.BAG, maps);   // SAC_POS : le sac lui-même, pour la vue de près
-  sac.group.position.set(1.63, 0, .15); sac.group.rotation.y = -Math.PI / 2; sac.set(look); scene.add(sac.group); bag.push(() => sac.dispose());
+  sac.group.position.set(1.63, 0, .15); sac.group.rotation.y = -Math.PI / 2; sac.set(look); sac.group.visible = PERSO; scene.add(sac.group); bag.push(() => sac.dispose());
   if (room.setRecords) room.setRecords(BLK ? [] : ctx.records || []);
   /* personnage stylisé (salle/hero/, écran test du brief DA) ; s'il ne se charge pas (hors ligne avant mise en cache),
      repli sur l'athlète généré en code. L'autre gabarit se charge à la demande, quand l'éditeur le choisit. */
@@ -288,13 +290,13 @@ async function run(root, ctx, h) {
     if (intro.t < 1) { intro.t = Math.min(1, (now - intro.start) / 3000); if (intro.t > .62) $(".sl-intro").classList.add("gone"); if (intro.t >= 1) introDone(); }
     const z = zone(), rest = now < state.restUntil;
     if (rest !== resting) { resting = rest; athlete.crossfade(.6); exT = 0; }
-    const motion = rest ? "idle" : ex.motion;
+    const motion = rest || SOLO ? "idle" : ex.motion;
     if (motion !== curMotion) curMotion = motion;
     exT += dt * z.tempo / (MOTION_INFO[motion] || MOTION_INFO.idle).dur;
     if (frozen != null) exT = frozen;
     const t = exT % 1, o = MOTIONS[motion](t), S = solve(o); lastS = S;
     const breath = Math.sin(now * .0021) * .5 + .5;
-    athlete.update(S, dt, breath);
+    athlete.update(S, dt, breath); athlete.group.visible = !SOLO; if (SOLO) feet.forEach(f => { f.visible = false; });
     const sp = stationPos(), rot = STATIONS[stationOf()].rot || 0, rc = Math.cos(rot), rs = Math.sin(rot); athlete.group.position.copy(sp); athlete.group.rotation.y = rot;   // rot : l'athlète fait face à la cible du rig
     props.group.position.copy(sp); props.group.rotation.y = rot; props.update(o, S);
     popT = Math.min(1, popT + dt * 3.2); const pop = popT < 1 ? lerp(.82, 1, 1 - Math.pow(1 - popT, 3)) : 1;
@@ -356,9 +358,9 @@ async function run(root, ctx, h) {
   function tapPick(e) {
     const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
     if (ray.intersectObject(bowl.mesh).length) { showPane("bol"); return; }
-    if (!AV && !BLK && ray.intersectObjects(sac.pick, false).length) { location.hash = "#/salle/avatar"; return; }   // vitrine : toucher le sac ouvre « Ton athlète »
+    if (PERSO && !AV && !BLK && ray.intersectObjects(sac.pick, false).length) { location.hash = "#/salle/avatar"; return; }   // vitrine : toucher le sac ouvre « Ton athlète »
     if (AV && ray.intersectObjects(sac.pick, false).length) { sfx.click(); if (avState.tab !== "sac") { avState.tab = "sac"; avIdle(); avState.zoom = true; } else avState.zoom = !avState.zoom; goalTo(viewStation()); renderAvatar(); return; }
-    if (lastS) { const J = lastS.J, c = tmp.set(J.P[0], (J.P[1] + J.C[1]) / 2, (J.P[2] + J.C[2]) / 2).add(athlete.group.position);
+    if (lastS && !SOLO) { const J = lastS.J, c = tmp.set(J.P[0], (J.P[1] + J.C[1]) / 2, (J.P[2] + J.C[2]) / 2).add(athlete.group.position);
       if (ray.ray.distanceSqToPoint(c) < .2) { const g = lastS.pose.bar ? barPos.clone() : c.clone(); fx.burst(g, 50, .8); sfx.chalk(); } }
   }
   const up = e => {
@@ -645,6 +647,7 @@ async function run(root, ctx, h) {
   if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 60px "Zen Kaku Gothic New"'), document.fonts.load('500 40px "Zen Kaku Gothic New"')]).then(() => { if (!h.dead) { plates.redraw(); room.redrawText(); } }).catch(() => { });
 
   /* ---------- départ ---------- */
+  if (SOLO) $(".sl-seg").hidden = true;
   if (BLK || AV) { $(".sl-seg").hidden = true; root.classList.add(BLK ? "sl-blockmode" : "sl-avmode"); snap = true; }   // caméra déjà en place : pas de travelling à l'ouverture
   showPane(state.pane);
   paintSound(); renderRecup(); renderQuality(); renderHUD(); renderSession(); refreshBowl(false); refreshBoard(); updateLoads(true);
