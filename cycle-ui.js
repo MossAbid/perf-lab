@@ -189,6 +189,7 @@ const CycleUI = (() => {
         <br><span class="nw">${ddmm(wStart)} → ${ddmm(addDays(wStart, 6))}</span></p>
       ${w.intent ? `<p class="cf-intent">${esc(w.intent)}</p>` : ""}
       ${banner}
+      <div id="cfdead">${deadHtml(cycle)}</div>
       ${readyHtml()}
       <div class="cf-prog"><div class="cf-bar"><div style="width:${done * 25}%"></div></div><span>${done} sur 4</span></div>
       ${next}
@@ -196,7 +197,7 @@ const CycleUI = (() => {
         <div class="cf-list">${rows}${bonus}${wod}</div></div>
       ${bowlHtml(CycleStore.getCycles(), athlete)}
       ${footer()}`);
-    bindReady(renderWeek);
+    bindReady(renderWeek); watchVideos(cycle);
 
     app.querySelectorAll("[data-open],[data-sess]").forEach(b => b.onclick = () => location.hash = "#/cf/s/" + (b.dataset.open || b.dataset.sess));
     app.querySelectorAll("[data-decide]").forEach(b => b.onclick = busy(async () => {
@@ -439,12 +440,26 @@ const CycleUI = (() => {
   const lines = t => String(t || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => `<span>${esc(l)}</span>`).join("");
   const flagsHtml = b => (b.flags || []).map(f => `<span class="cf-flag cf-flag-${esc(f)}">${esc(FLAG[f] || f)}</span>`).join("");
   const moveHref = id => "#/cf/m/" + encodeURIComponent(id);
-  /* rangée de liens vers les fiches d'un bloc (ids absents de movements ignorés) */
+  /* une ligne par mouvement du bloc, vers sa fiche : c'est là que sont les explications et la vidéo (choix de Moss, 01/01 :
+     plus d'aperçus dans la séance). Ids absents de movements ignorés. */
+  const hasYt = (cycle, id) => !!(window.PLSalle && PLSalle.videoId(((cycle.movements || {})[id] || {}).video || ((cycle.lifts || {})[id] || {}).video));
   function movesHtml(cycle, ids){
-    const mv = cycle.movements || {}, ok = (ids || []).filter(id => mv[id]);
-    return ok.length ? `<div class="cf-moves"><span class="cf-mvl">Fiches</span>${ok.map(id =>
-      `<a href="${moveHref(id)}">${esc(mv[id].name)}</a>`).join("")}</div>` : "";
+    const mv = cycle.movements || {}, ok = (ids || []).filter((id, i, l) => mv[id] && l.indexOf(id) === i);
+    return ok.length ? `<div class="cf-moves">${ok.map(id => { const v = hasYt(cycle, id);
+      return `<a href="${moveHref(id)}"><span class="cf-mvn">${esc(mv[id].name)}</span><span class="cf-mvl">${v ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Explications et vidéo` : "Explications"}</span></a>`; }).join("")}</div>` : "";
   }
+  /* vidéos retirées de YouTube (contrôle hebdomadaire de salle-ui.js) : Moss est prévenu ici et envoie un nouveau lien */
+  function deadHtml(cycle){
+    const d = typeof SalleUI !== "undefined" && SalleUI.deadVideos ? SalleUI.deadVideos(cycle) : [];
+    return d.length ? `<div class="cf-note cf-dead" role="status"><b>${d.length > 1 ? d.length + " vidéos ne sont plus" : "Une vidéo n'est plus"} sur YouTube.</b>
+      <p>${d.map(v => (cycle.movements || {})[v.id] ? `<a href="${moveHref(v.id)}">${esc(v.name)}</a>` : esc(v.name)).join(", ")}. En attendant un nouveau lien, la fiche montre la photo.</p></div>` : "";
+  }
+  function watchVideos(cycle){
+    if(typeof SalleUI === "undefined" || !SalleUI.checkVideos) return;
+    SalleUI.checkVideos(cycle).then(() => { const n = document.getElementById("cfdead"); if(n) n.innerHTML = deadHtml(cycle); }).catch(() => {});
+  }
+  /* un mouvement filmé mais sans fiche garde son aperçu dans la séance : sa vidéo n'a pas d'autre place */
+  const orphanVideos = (cycle, ids) => videosHtml(cycle, (ids || []).filter(id => !(cycle.movements || {})[id]));
   let SS = { sid: null };   // état d'écran de la séance ouverte
   let sessBack = ["Ta semaine", "#/cf"];   // retour de la séance : l'écran d'où on l'a ouverte
 
@@ -482,8 +497,8 @@ const CycleUI = (() => {
       <div class="cf-lines">${rows}</div>
       ${b.rest ? `<div class="cf-rest">Repos : ${esc(b.rest)}</div>` : ""}
       ${b.notes ? `<div class="cf-text">${lines(b.notes)}</div>` : ""}
-      <div class="cf-links">${href3d ? `<a class="cf-flink cf-room" href="${href3d}">Voir dans la salle</a>` : ""}${(cycle.movements || {})[b.lift] ? `<a class="cf-flink" href="${moveHref(b.lift)}">Fiche · ${esc(lift.name)}</a>` : ""}</div>
-      ${videosHtml(cycle, [b.lift])}`;
+      <div class="cf-links">${href3d ? `<a class="cf-flink cf-room" href="${href3d}">Voir dans la salle</a>` : ""}</div>
+      ${movesHtml(cycle, [b.lift])}${orphanVideos(cycle, [b.lift])}`;
   }
 
   function metconBody(athlete, log, b, sid){
@@ -540,7 +555,7 @@ const CycleUI = (() => {
       const body = (b.kind === "strength" ? strengthBody(cycle, athlete, b, past ? null : salleHref(cycle, athlete, sid, i))
         : isMet ? metconBody(athlete, log, b, sid)
         : `<div class="cf-text">${lines(b.text)}</div>`) + movesHtml(cycle, b.moves)
-        + (room ? `<div class="cf-links"><a class="cf-flink cf-room" href="${room}">Voir dans la salle</a></div>` : "") + (b.kind === "strength" ? "" : videosHtml(cycle, b.moves));
+        + (room ? `<div class="cf-links"><a class="cf-flink cf-room" href="${room}">Voir dans la salle</a></div>` : "") + (b.kind === "strength" ? "" : orphanVideos(cycle, b.moves));
       return `<section class="cf-blk k-${esc(b.kind)}${st ? " done" : ""}${st && SS.just === i ? " just" : ""}">
         ${isMet ? `<div class="cf-bh" data-swipe="${i}">${head}</div>`
           : `<button class="cf-bh" data-block="${i}" data-swipe="${i}" aria-expanded="${open}">${head}<span class="cf-chev">${open ? "−" : "+"}</span></button>`}

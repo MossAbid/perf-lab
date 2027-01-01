@@ -61,15 +61,18 @@ const SalleUI = (() => {
     box.querySelector(".yt-ap").hidden = true; box.querySelector(".yt-under").hidden = false; box.insertBefore(f, box.firstChild); box.classList.add("on");
   }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".yt-ap"); if(b) play(b.closest(".yt")); });
-  /* aperçu absent (pas de grande image, ou hors ligne) : l'image standard de la vidéo, puis la photo du mouvement */
-  document.addEventListener("error", e => { const i = e.target; if(!i || i.tagName !== "IMG" || !i.closest || !i.closest(".yt-vig")) return;
+  /* aperçu absent : l'image standard de la vidéo, puis la photo du mouvement. YouTube répond par une vignette grise de
+     120 px quand une image n'existe pas : si même l'image standard manque, la vidéo a été retirée. Plus de lecteur, la
+     photo du mouvement reste. (Hors ligne, rien ne se charge : on passe à la photo sans rien conclure.) */
+  const vigOf = e => { const i = e.target; return i && i.tagName === "IMG" && i.closest && i.closest(".yt-vig") ? i : null; };
+  function nextImage(i){
     const next = i.dataset.alt || i.dataset.ph; if(i.dataset.alt) delete i.dataset.alt; else delete i.dataset.ph;
-    /* en ligne et plus aucune image chez YouTube : la vidéo a été retirée. Plus de lecteur, la photo du mouvement reste. */
     if(/ytimg\.com\/vi\/[^/]+\/hqdefault/.test(i.src) && navigator.onLine !== false){ const box = i.closest(".yt");
       box.classList.add("dead"); box.querySelector(".yt-ap").disabled = true; box.querySelector(".yt-logo").textContent = "Vidéo indisponible"; }
-    if(next) i.src = next; else i.hidden = true; }, true);
-  /* YouTube sert une vignette grise de 120 px quand la grande image n'existe pas */
-  document.addEventListener("load", e => { const i = e.target; if(i && i.tagName === "IMG" && i.closest && i.closest(".yt-vig") && i.naturalWidth && i.naturalWidth <= 120 && i.dataset.alt){ const a = i.dataset.alt; delete i.dataset.alt; i.src = a; } }, true);
+    if(next) i.src = next; else i.hidden = true;
+  }
+  document.addEventListener("error", e => { const i = vigOf(e); if(i) nextImage(i); }, true);
+  document.addEventListener("load", e => { const i = vigOf(e); if(i && /ytimg\.com/.test(i.src) && i.naturalWidth && i.naturalWidth <= 120) nextImage(i); }, true);
 
   /* ---------- données ---------- */
   function ctx(){
@@ -215,5 +218,30 @@ const SalleUI = (() => {
   }
   function leave(){ closePlayers(); st = null; }
 
-  return { route, leave, videosHtml, closePlayers, state: () => st && { open: st.open, sid: st.room && st.room.sid, done: !!(st.room && st.room.done) } };
+  /* ---------- contrôle des vidéos du cycle ----------
+     Une vidéo retirée de YouTube n'a plus d'image (vignette grise de 120 px à la place) : on demande la petite image de chacune, au plus une fois par semaine
+     et en ligne seulement. Le résultat reste sur l'appareil (perflab.yt.check = { t, cycle, dead: [{ id, name }] }) ;
+     Ta semaine l'affiche. Une vidéo passée en privé garde son image : celle-là ne se voit pas d'ici. */
+  const CHECK_KEY = "perflab.yt.check", WEEK = 7 * 864e5;
+  const readCheck = () => { try { return JSON.parse(localStorage.getItem(CHECK_KEY)) || null; } catch(e){ return null; } };
+  const probe = yt => new Promise(done => { const tryOne = (names) => { const i = new Image();
+    i.onload = () => i.naturalWidth > 120 ? done(true) : names.length ? tryOne(names) : done(false); i.onerror = () => names.length ? tryOne(names) : done(false);
+    i.src = "https://i.ytimg.com/vi/" + yt + "/" + names.shift() + ".jpg"; }; tryOne(["mqdefault", "hqdefault"]); });
+  const videoIds = cycle => [...new Set(Object.keys(cycle.movements || {}).concat(Object.keys(cycle.lifts || {})))].map(id => videoOf(cycle, id)).filter(v => v.yt);
+  /* vidéos disparues connues pour ce cycle, celles dont le lien a changé depuis le contrôle en moins */
+  function deadVideos(cycle){
+    const c = readCheck(); if(!c || !cycle || c.cycle !== cycle.id) return [];
+    return (c.dead || []).filter(d => videoOf(cycle, d.id).yt === d.yt);
+  }
+  async function checkVideos(cycle, force){
+    const c = readCheck();
+    if(!cycle || navigator.onLine === false || (!force && c && c.cycle === cycle.id && Date.now() - c.t < WEEK)) return deadVideos(cycle);
+    const list = videoIds(cycle), res = await Promise.all(list.map(v => probe(v.yt))), dead = list.filter((v, i) => !res[i]);
+    /* tout a échoué : c'est le réseau (ou un filtre), pas les vidéos. On ne note rien, on réessaiera. */
+    if(list.length > 1 && dead.length === list.length) return deadVideos(cycle);
+    try { localStorage.setItem(CHECK_KEY, JSON.stringify({ t: Date.now(), cycle: cycle.id, dead: dead.map(v => ({ id: v.id, name: v.name, yt: v.yt })) })); } catch(e){}
+    return deadVideos(cycle);
+  }
+
+  return { route, leave, videosHtml, closePlayers, checkVideos, deadVideos, state: () => st && { open: st.open, sid: st.room && st.room.sid, done: !!(st.room && st.room.done) } };
 })();
